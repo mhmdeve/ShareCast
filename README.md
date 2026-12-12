@@ -1,1 +1,74 @@
-# file_server
+# 📡 WiFi File Share
+
+An Android app to **share files over Wi-Fi** and **stream videos** between phones —
+no internet, no cables, no accounts. One app does both jobs: any phone can
+**create a server** or **join a server**.
+
+## Features
+
+### Create Server
+- Pick any folder on the phone to share (Storage Access Framework — no broad storage permission)
+- **Optional password** — leave it off for open sharing, turn it on to protect the server
+- Custom server name and port (default `8080`)
+- Shows the address (`http://192.168.x.x:8080`) plus a **QR code**, copy/share buttons
+- Runs as a foreground service, so sharing keeps working with the screen off
+- Advertised on the local network (mDNS), so other phones find it automatically
+- The address also works in **any browser** — browse, play and download from a laptop too
+
+### Join Server
+- **Nearby servers are discovered automatically** (🔒 marks password-protected ones)
+- Or type the address manually (`192.168.1.5:8080`)
+- Browse folders, filter the current folder, see file sizes
+- **Download any file** (videos included) into `Downloads/WiFiFileShare`
+
+### Video player (streams, no need to download first)
+- Play / pause, seek bar you can **slide**, ⏪ / ⏩ 10-second buttons
+- **Double-tap left/right** to go back / forward 10s (keep tapping: 20s, 30s…)
+- Double-tap centre for play/pause
+- **Swipe left/right** to slide-seek, release to jump
+- Single tap shows/hides controls (fullscreen)
+- Playback speed 0.5x – 2x, download button, **resume where you left off**
+
+Streaming uses HTTP Range requests, so seeking in a large video is instant.
+
+## How to test
+1. Install the APK (from the GitHub Actions artifact) on two phones.
+2. Connect both to the **same Wi-Fi** (or turn on one phone's hotspot and join it).
+3. Phone A: **Create Server** → choose a folder with some videos → optionally set a
+   password → **Start Server**.
+4. Phone B: **Join Server** → tap the discovered server (or type the address shown on A)
+   → enter the password if asked → tap a video to play, or ⬇ to download.
+
+> Same phone test: start the server, then open the shown address in the phone's browser,
+> or use Join Server with `127.0.0.1:8080`.
+
+## Build
+
+CI builds a debug APK on every push to `main` and uploads it as the
+**`wifi-file-share-debug-apk`** artifact (Actions tab → latest run → Artifacts).
+
+Locally you need JDK 17, the Android SDK (platform 35) and Gradle 8.9:
+
+```bash
+gradle assembleDebug
+# APK: app/build/outputs/apk/debug/app-debug.apk
+```
+
+(The repo intentionally has no Gradle wrapper jar; CI installs Gradle 8.9.)
+
+## Protocol
+
+| Route | Description |
+|---|---|
+| `GET /` | Browser UI |
+| `GET /api/info` | `{"name": "...", "passwordRequired": bool}` |
+| `GET /api/list?path=<rel>` | JSON folder listing |
+| `GET /api/file?path=<rel>[&download=1]` | File bytes, `Range` supported |
+
+Password is sent in the `X-FileShare-Password` header (or `?pw=` for browser links).
+
+## Security note
+
+This is plain HTTP on your local network — perfect for home Wi-Fi and hotspots,
+but **don't port-forward it to the internet**. The password stops casual access
+from others on the same network; it is not encryption.

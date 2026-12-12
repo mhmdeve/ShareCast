@@ -1,0 +1,295 @@
+package com.mhmdeve.fileserver
+
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Tiny HTTP/1.1 file server over a user-picked folder (Storage Access Framework).
+ *
+ * Routes:
+ *   GET /                 small web UI (browse / play / download in any browser)
+ *   GET /api/info         server name + whether a password is required (no auth)
+ *   GET /api/list?path=   JSON listing of a folder
+ *   GET /api/file?path=   file bytes with HTTP Range support, so video
+ *                         players can seek / fast-forward without downloading
+ *
+ * Auth: when a password is set, /api/list and /api/file require it in the
+ * X-FileShare-Password header (the app) or as ?pw= (browser links).
+ * This is plain HTTP on the local network — fine for home Wi-Fi, not the internet.
+ */
+class HttpFileServer(
+    private val context: Context,
+    private val rootUri: Uri,
+    val serverName: String,
+    private val password: String,
+    val port: Int
+) {
+    private val running = AtomicBoolean(false)
+    private var serverSocket: ServerSocket? = null
+    private val pool = Executors.newCachedThreadPool()
+    private var acceptThread: Thread? = null
+
+    val isRunning: Boolean get() = running.get()
+    val passwordRequired: Boolean get() = password.isNotEmpty()
+
+    fun start() {
+        val socket = ServerSocket(port)
+        socket.reuseAddress = true
+        serverSocket = socket
+        running.set(true)
+        acceptThread = Thread {
+            while (running.get()) {
+                try {
+                    val client = socket.accept()
+                    pool.execute { handle(client) }
+                } catch (_: Exception) {
+                    if (running.get()) Thread.sleep(100)
+                }
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
+    fun stop() {
+        running.set(false)
+        try { serverSocket?.close() } catch (_: Exception) {}
+        pool.shutdownNow()
+    }
+
+    // ------------------------------------------------------------------ http
+
+    private data class Request(
+        val method: String,
+        val path: String,
+        val query: Map<String, String>,
+        val headers: Map<String, String>
+    )
+
+    private fun handle(socket: Socket) {
+        try {
+            socket.soTimeout = 30_000
+            val input = BufferedInputStream(socket.getInputStream())
+            val output = BufferedOutputStream(socket.getOutputStream())
+            val request = readRequest(input) ?: run { socket.close(); return }
+
+            when {
+                request.method != "GET" && request.method != "HEAD" ->
+                    sendText(output, 405, "Method Not Allowed", "Only GET is supported")
+                request.path == "/" || request.path == "/index.html" ->
+                    sendBytes(output, 200, "OK", "text/html; charset=utf-8", WebUi.html(serverName).toByteArray(Charsets.UTF_8))
+                request.path == "/api/info" -> {
+                    val json = JSONObject()
+                        .put("name", serverName)
+                        .put("passwordRequired", passwordRequired)
+                        .put("version", 1)
+                    sendBytes(output, 200, "OK", "application/json", json.toString().toByteArray(Charsets.UTF_8))
+                }
+                request.path == "/api/list" -> {
+                    if (!authorized(request)) sendText(output, 401, "Unauthorized", "Password required")
+                    else listFolder(output, request.query["path"] ?: "")
+                }
+                request.path == "/api/file" -> {
+                    if (!authorized(request)) sendText(output, 401, "Unauthorized", "Password required")
+                    else serveFile(output, request)
+                }
+                else -> sendText(output, 404, "Not Found", "Not found")
+            }
+            output.flush()
+        } catch (_: Exception) {
+            // Client went away mid-stream (normal when a player stops) — ignore.
+        } finally {
+            try { socket.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun readRequest(input: InputStream): Request? {
+        // Read header block up to the blank line.
+        val buffer = StringBuilder()
+        var last4 = ""
+        while (buffer.length < 64 * 1024) {
+            val b = input.read()
+            if (b == -1) break
+            buffer.append(b.toChar())
+            last4 = (last4 + b.toChar()).takeLast(4)
+            if (last4 == "\r\n\r\n") break
+        }
+        val lines = buffer.toString().split("\r\n")
+        if (lines.isEmpty()) return null
+        val parts = lines[0].split(" ")
+        if (parts.size < 2) return null
+        val method = parts[0]
+        val target = parts[1]
+        val path = target.substringBefore('?')
+        val query = mutableMapOf<String, String>()
+        target.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.forEach { pair ->
+            val k = pair.substringBefore('=')
+            val v = pair.substringAfter('=', "")
+            query[URLDecoder.decode(k, "UTF-8")] = URLDecoder.decode(v, "UTF-8")
+        }
+        val headers = mutableMapOf<String, String>()
+        for (i in 1 until lines.size) {
+            val idx = lines[i].indexOf(':')
+            if (idx > 0) {
+                headers[lines[i].substring(0, idx).trim().lowercase()] =
+                    lines[i].substring(idx + 1).trim()
+            }
+        }
+        return Request(method, URLDecoder.decode(path, "UTF-8"), query, headers)
+    }
+
+    private fun authorized(request: Request): Boolean {
+        if (password.isEmpty()) return true
+        val given = request.headers[ApiClient.PASSWORD_HEADER.lowercase()]
+            ?: request.query["pw"]
+            ?: return false
+        return given == password
+    }
+
+    // ------------------------------------------------------------------ files
+
+    private fun resolve(relPath: String): DocumentFile? {
+        var current = DocumentFile.fromTreeUri(context, rootUri) ?: return null
+        val segments = relPath.split('/').filter { it.isNotEmpty() && it != "." }
+        for (segment in segments) {
+            if (segment == "..") return null
+            current = current.findFile(segment) ?: return null
+        }
+        return current
+    }
+
+    private fun listFolder(output: OutputStream, relPath: String) {
+        val folder = resolve(relPath)
+        if (folder == null || !folder.isDirectory) {
+            sendText(output, 404, "Not Found", "Folder not found")
+            return
+        }
+        val entries = JSONArray()
+        val children = folder.listFiles()
+            .sortedWith(compareByDescending<DocumentFile> { it.isDirectory }
+                .thenBy { (it.name ?: "").lowercase() })
+        for (child in children) {
+            val name = child.name ?: continue
+            val childPath = if (relPath.isEmpty()) name else "$relPath/$name"
+            entries.put(
+                JSONObject()
+                    .put("name", name)
+                    .put("path", childPath)
+                    .put("isDir", child.isDirectory)
+                    .put("size", if (child.isDirectory) -1 else child.length())
+                    .put("mime", child.type ?: Util.mimeFor(name))
+            )
+        }
+        val json = JSONObject().put("path", relPath).put("entries", entries)
+        sendBytes(output, 200, "OK", "application/json", json.toString().toByteArray(Charsets.UTF_8))
+    }
+
+    private fun serveFile(output: OutputStream, request: Request) {
+        val relPath = request.query["path"] ?: ""
+        val doc = resolve(relPath)
+        if (doc == null || !doc.isFile) {
+            sendText(output, 404, "Not Found", "File not found")
+            return
+        }
+        val name = doc.name ?: "file"
+        val length = doc.length()
+        val mime = doc.type ?: Util.mimeFor(name)
+        val download = request.query["download"] == "1"
+
+        // Parse Range: bytes=start-end  (players use this to seek)
+        var start = 0L
+        var end = length - 1
+        var partial = false
+        val range = request.headers["range"]
+        if (range != null && range.startsWith("bytes=") && length > 0) {
+            val spec = range.removePrefix("bytes=").substringBefore(',')
+            val startStr = spec.substringBefore('-').trim()
+            val endStr = spec.substringAfter('-', "").trim()
+            when {
+                startStr.isEmpty() && endStr.isNotEmpty() -> {
+                    // Suffix range: last N bytes
+                    val suffix = endStr.toLongOrNull() ?: 0
+                    start = maxOf(0, length - suffix)
+                }
+                startStr.isNotEmpty() -> {
+                    start = startStr.toLongOrNull() ?: 0
+                    if (endStr.isNotEmpty()) end = minOf(endStr.toLongOrNull() ?: end, length - 1)
+                }
+            }
+            if (start > end || start >= length) {
+                val headers = "HTTP/1.1 416 Range Not Satisfiable\r\n" +
+                    "Content-Range: bytes */$length\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                output.write(headers.toByteArray(Charsets.UTF_8))
+                return
+            }
+            partial = true
+        }
+        val count = if (length == 0L) 0 else end - start + 1
+
+        val disposition = if (download) "attachment" else "inline"
+        val encodedName = Util.encode(name).replace("+", "%20")
+        val headers = StringBuilder()
+        headers.append(if (partial) "HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n")
+        headers.append("Content-Type: $mime\r\n")
+        headers.append("Content-Length: $count\r\n")
+        headers.append("Accept-Ranges: bytes\r\n")
+        if (partial) headers.append("Content-Range: bytes $start-$end/$length\r\n")
+        headers.append("Content-Disposition: $disposition; filename*=UTF-8''$encodedName\r\n")
+        headers.append("Connection: close\r\n\r\n")
+        output.write(headers.toString().toByteArray(Charsets.UTF_8))
+
+        if (request.method == "HEAD" || count == 0L) return
+
+        val input = context.contentResolver.openInputStream(doc.uri) ?: return
+        input.use { stream ->
+            skipFully(stream, start)
+            val buffer = ByteArray(64 * 1024)
+            var remaining = count
+            while (remaining > 0) {
+                val read = stream.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (read == -1) break
+                output.write(buffer, 0, read)
+                remaining -= read
+            }
+        }
+    }
+
+    private fun skipFully(stream: InputStream, bytes: Long) {
+        var remaining = bytes
+        val scratch = ByteArray(32 * 1024)
+        while (remaining > 0) {
+            val skipped = stream.skip(remaining)
+            if (skipped > 0) {
+                remaining -= skipped
+            } else {
+                val read = stream.read(scratch, 0, minOf(scratch.size.toLong(), remaining).toInt())
+                if (read == -1) return
+                remaining -= read
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ responses
+
+    private fun sendText(output: OutputStream, code: Int, reason: String, body: String) =
+        sendBytes(output, code, reason, "text/plain; charset=utf-8", body.toByteArray(Charsets.UTF_8))
+
+    private fun sendBytes(output: OutputStream, code: Int, reason: String, type: String, body: ByteArray) {
+        val headers = "HTTP/1.1 $code $reason\r\n" +
+            "Content-Type: $type\r\n" +
+            "Content-Length: ${body.size}\r\n" +
+            "Connection: close\r\n\r\n"
+        output.write(headers.toByteArray(Charsets.UTF_8))
+        output.write(body)
+    }
+}
