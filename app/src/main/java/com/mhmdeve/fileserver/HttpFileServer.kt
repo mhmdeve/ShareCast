@@ -2,6 +2,7 @@ package com.mhmdeve.fileserver
 
 import android.content.Context
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -9,9 +10,12 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -40,20 +44,32 @@ class HttpFileServer(
     private var serverSocket: ServerSocket? = null
     private val pool = Executors.newCachedThreadPool()
     private var acceptThread: Thread? = null
+    private val clients: MutableSet<Socket> =
+        Collections.newSetFromMap(ConcurrentHashMap<Socket, Boolean>())
 
     val isRunning: Boolean get() = running.get()
     val passwordRequired: Boolean get() = password.isNotEmpty()
 
     fun start() {
-        val socket = ServerSocket(port)
+        // SO_REUSEADDR must be set before bind, otherwise a quick
+        // stop/start can fail with "Address already in use" (TIME_WAIT).
+        val socket = ServerSocket()
         socket.reuseAddress = true
+        socket.bind(InetSocketAddress(port))
         serverSocket = socket
         running.set(true)
         acceptThread = Thread {
             while (running.get()) {
                 try {
                     val client = socket.accept()
-                    pool.execute { handle(client) }
+                    clients.add(client)
+                    pool.execute {
+                        try {
+                            handle(client)
+                        } finally {
+                            clients.remove(client)
+                        }
+                    }
                 } catch (_: Exception) {
                     if (running.get()) Thread.sleep(100)
                 }
@@ -64,6 +80,12 @@ class HttpFileServer(
     fun stop() {
         running.set(false)
         try { serverSocket?.close() } catch (_: Exception) {}
+        // Close live connections too, so an in-progress stream/download
+        // actually stops instead of serving the file to the end.
+        for (client in clients) {
+            try { client.close() } catch (_: Exception) {}
+        }
+        clients.clear()
         pool.shutdownNow()
     }
 
@@ -250,9 +272,8 @@ class HttpFileServer(
 
         if (request.method == "HEAD" || count == 0L) return
 
-        val input = context.contentResolver.openInputStream(doc.uri) ?: return
+        val input = openAt(doc, start) ?: return
         input.use { stream ->
-            skipFully(stream, start)
             val buffer = ByteArray(64 * 1024)
             var remaining = count
             while (remaining > 0) {
@@ -262,6 +283,36 @@ class HttpFileServer(
                 remaining -= read
             }
         }
+    }
+
+    /**
+     * Opens [doc] positioned at [start] for a Range response.
+     *
+     * Seeking via the file descriptor is O(1) for local files. The old
+     * approach — openInputStream + skip — reads and discards everything
+     * before [start], so sliding to near the end of a large video made
+     * the server re-read gigabytes before sending a byte, easily blowing
+     * past the player's 20s read timeout. Falls back to skip for
+     * providers whose descriptor is not seekable.
+     */
+    private fun openAt(doc: DocumentFile, start: Long): InputStream? {
+        try {
+            val pfd = context.contentResolver.openFileDescriptor(doc.uri, "r")
+            if (pfd != null) {
+                val stream = ParcelFileDescriptor.AutoCloseInputStream(pfd)
+                try {
+                    if (start > 0) stream.channel.position(start)
+                    return stream
+                } catch (_: Exception) {
+                    try { stream.close() } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to the plain stream below.
+        }
+        val input = context.contentResolver.openInputStream(doc.uri) ?: return null
+        if (start > 0) skipFully(input, start)
+        return input
     }
 
     private fun skipFully(stream: InputStream, bytes: Long) {
