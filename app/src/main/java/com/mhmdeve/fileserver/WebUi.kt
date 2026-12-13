@@ -18,8 +18,17 @@ h1{font-size:22px} a{color:#38bdf8;text-decoration:none}
 button{background:#0284c7;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
 #player{width:100%;max-height:70vh;background:#000;border-radius:12px;display:none;margin:12px 0}
 #crumb{color:#94a3b8;margin:10px 0}
+#mirror{display:none;max-width:100%;max-height:75vh;background:#000;border-radius:12px;margin:12px 0;cursor:pointer}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 </style></head><body>
 <h1>📡 $safeName</h1>
+<div class="bar">
+<button onclick="toggleMirror()">🪞 Mirror screen</button>
+<button onclick="control({action:'back'})">◀ Back</button>
+<button onclick="control({action:'home'})">● Home</button>
+<button onclick="control({action:'recents'})">■ Recents</button>
+</div>
+<img id="mirror" alt="Host screen (click to tap)">
 <div id="crumb"></div>
 <video id="player" controls playsinline></video>
 <div id="list">Loading…</div>
@@ -86,6 +95,27 @@ function load(path){
     document.getElementById('list').textContent='Could not load: '+err;
   });
 }
+function control(payload){
+  fetch('/api/control',{method:'POST',
+    headers:{'Content-Type':'application/json',
+      'X-FileShare-Password':encodeURIComponent(pw)},
+    body:JSON.stringify(payload)}).then(function(r){
+      if(!r.ok) return r.text().then(function(t){ alert(t); });
+    }).catch(function(e){ alert('Control failed: '+e); });
+}
+function toggleMirror(){
+  var img=document.getElementById('mirror');
+  if(img.style.display==='block'){ img.style.display='none'; img.src=''; return; }
+  img.src='/api/screen'+(pw?'?pw='+encodeURIComponent(pw):'');
+  img.style.display='block';
+  img.onerror=function(){ img.style.display='none';
+    alert('Host is not sharing their screen yet.'); };
+}
+document.getElementById('mirror').addEventListener('click',function(ev){
+  var r=ev.target.getBoundingClientRect();
+  control({action:'tap',
+    x:(ev.clientX-r.left)/r.width, y:(ev.clientY-r.top)/r.height});
+});
 load('');
 </script></body></html>
 """.trimIndent()

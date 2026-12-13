@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.projection.MediaProjectionManager
+import android.provider.Settings
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -39,6 +41,9 @@ class ServerActivity : AppCompatActivity() {
     private lateinit var statusLabel: TextView
     private lateinit var qrImage: ImageView
     private lateinit var addressRow: LinearLayout
+    private lateinit var screenShareButton: android.widget.Button
+    private lateinit var screenStatusLabel: TextView
+    private lateinit var allowControlSwitch: Switch
 
     private var folderUri: Uri? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -57,6 +62,23 @@ class ServerActivity : AppCompatActivity() {
             Util.prefs(this).edit().putString("folderUri", uri.toString()).apply()
             updateFolderLabel()
         }
+    }
+
+    private val screenCaptureConsent = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == RESULT_OK && data != null) {
+            ScreenShareService.start(this, result.resultCode, data)
+            Toast.makeText(
+                this,
+                "Screen sharing started — joined devices can open Mirror Screen",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            Toast.makeText(this, "Screen sharing cancelled", Toast.LENGTH_SHORT).show()
+        }
+        handler.postDelayed({ refreshScreenState() }, 600)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -147,14 +169,133 @@ class ServerActivity : AppCompatActivity() {
         })
         root.addView(addressRow)
 
+        // ---- Screen mirroring & remote control card ----
+        root.addView(Ui.spacer(this, 18))
+        val mirrorCard = Ui.card(this)
+        mirrorCard.addView(Ui.title(this, "🪞 Screen mirroring & control", 19f))
+        mirrorCard.addView(TextView(this).apply {
+            text = "Let joined devices see this phone's screen and control it " +
+                "(tap, swipe, Back, Home). Screen sharing asks for Android's " +
+                "consent each time; control needs the accessibility permission " +
+                "plus the switch below. Only enable for people you trust."
+            textSize = 14f
+            setTextColor(Ui.MUTED)
+            setPadding(0, Ui.dp(this@ServerActivity, 6), 0, 0)
+        })
+        screenShareButton = Ui.button(this, "🪞  Start screen sharing", Ui.ACCENT_DARK)
+        screenShareButton.setOnClickListener { onToggleScreenShare() }
+        mirrorCard.addView(screenShareButton)
+
+        val controlRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ui.dp(this@ServerActivity, 16), 0, Ui.dp(this@ServerActivity, 4))
+        }
+        controlRow.addView(TextView(this).apply {
+            text = "Allow remote control"
+            textSize = 15f
+            setTextColor(Ui.TEXT)
+            layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+        })
+        allowControlSwitch = Switch(this).apply {
+            isChecked = Util.prefs(this@ServerActivity).getBoolean("allowControl", false)
+            setOnCheckedChangeListener { _, checked ->
+                Util.prefs(this@ServerActivity).edit()
+                    .putBoolean("allowControl", checked).apply()
+                refreshScreenState()
+            }
+        }
+        controlRow.addView(allowControlSwitch)
+        mirrorCard.addView(controlRow)
+
+        mirrorCard.addView(Ui.smallButton(this, "⚙️ Control permission (Accessibility)").apply {
+            setOnClickListener {
+                Toast.makeText(
+                    this@ServerActivity,
+                    "Enable \"WiFi File Share control\" in the list",
+                    Toast.LENGTH_LONG
+                ).show()
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } catch (_: Exception) {
+                    Toast.makeText(
+                        this@ServerActivity,
+                        "Open Settings > Accessibility manually",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        })
+        screenStatusLabel = Ui.status(this)
+        mirrorCard.addView(screenStatusLabel)
+        root.addView(mirrorCard)
+
         setContentView(scroll)
         updateFolderLabel()
         refreshState()
+        refreshScreenState()
     }
 
     override fun onResume() {
         super.onResume()
         refreshState()
+        refreshScreenState()
+    }
+
+    private fun onToggleScreenShare() {
+        if (ScreenShareState.isSharing) {
+            ScreenShareService.stop(this)
+            handler.postDelayed({ refreshScreenState() }, 500)
+            return
+        }
+        if (!ServerService.State.isRunning) {
+            Toast.makeText(
+                this,
+                "Start the server first — mirroring is served through it",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE)
+            as MediaProjectionManager
+        screenCaptureConsent.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun refreshScreenState() {
+        if (!::screenShareButton.isInitialized) return
+        val sharing = ScreenShareState.isSharing
+        screenShareButton.text = if (sharing) {
+            "⏹  Stop screen sharing"
+        } else {
+            "🪞  Start screen sharing"
+        }
+        screenShareButton.background = Ui.rounded(
+            if (sharing) Ui.RED else Ui.ACCENT_DARK, 12, this
+        )
+        val controlOn = allowControlSwitch.isChecked
+        val permissionOn = ControlAccessibilityService.isEnabled
+        screenStatusLabel.text = buildString {
+            append(if (sharing) "● Screen is being shared" else "○ Screen not shared")
+            append("\n")
+            append(
+                when {
+                    controlOn && permissionOn ->
+                        "● Remote control ready"
+                    controlOn && !permissionOn ->
+                        "○ Remote control allowed, but accessibility permission is OFF"
+                    else -> "○ Remote control off"
+                }
+            )
+        }
+        screenStatusLabel.setTextColor(Ui.TEXT)
     }
 
     private fun updateFolderLabel() {

@@ -61,6 +61,20 @@ class BrowseActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         header.addView(TextView(this).apply {
+            text = "🪞"
+            textSize = 20f
+            setPadding(Ui.dp(this@BrowseActivity, 10), Ui.dp(this@BrowseActivity, 6),
+                Ui.dp(this@BrowseActivity, 4), Ui.dp(this@BrowseActivity, 6))
+            setOnClickListener {
+                startActivity(
+                    Intent(this@BrowseActivity, MirrorActivity::class.java)
+                        .putExtra(MirrorActivity.EXTRA_BASE, base)
+                        .putExtra(MirrorActivity.EXTRA_PASSWORD, password)
+                        .putExtra(MirrorActivity.EXTRA_NAME, serverName)
+                )
+            }
+        })
+        header.addView(TextView(this).apply {
             text = "🔄"
             textSize = 20f
             setPadding(Ui.dp(this@BrowseActivity, 10), Ui.dp(this@BrowseActivity, 6),

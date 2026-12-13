@@ -26,6 +26,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   GET /                 small web UI (browse / play / download in any browser)
  *   GET /api/info         server name + whether a password is required (no auth)
  *   GET /api/list?path=   JSON listing of a folder
+ *   GET /api/screen       MJPEG stream of the host screen (when sharing)
+ *   POST /api/control     remote-control tap/swipe/back/home/recents
  *   GET /api/file?path=   file bytes with HTTP Range support, so video
  *                         players can seek / fast-forward without downloading
  *
@@ -95,7 +97,8 @@ class HttpFileServer(
         val method: String,
         val path: String,
         val query: Map<String, String>,
-        val headers: Map<String, String>
+        val headers: Map<String, String>,
+        val body: ByteArray = ByteArray(0)
     )
 
     private fun handle(socket: Socket) {
@@ -106,6 +109,10 @@ class HttpFileServer(
             val request = readRequest(input) ?: run { socket.close(); return }
 
             when {
+                request.path == "/api/control" && request.method == "POST" -> {
+                    if (!authorized(request)) sendText(output, 401, "Unauthorized", "Password required")
+                    else handleControl(output, request)
+                }
                 request.method != "GET" && request.method != "HEAD" ->
                     sendText(output, 405, "Method Not Allowed", "Only GET is supported")
                 request.path == "/" || request.path == "/index.html" ->
@@ -114,7 +121,9 @@ class HttpFileServer(
                     val json = JSONObject()
                         .put("name", serverName)
                         .put("passwordRequired", passwordRequired)
-                        .put("version", 1)
+                        .put("screenSharing", ScreenShareState.isSharing)
+                        .put("controlAvailable", controlAvailable())
+                        .put("version", 2)
                     sendBytes(output, 200, "OK", "application/json", json.toString().toByteArray(Charsets.UTF_8))
                 }
                 request.path == "/api/list" -> {
@@ -124,6 +133,10 @@ class HttpFileServer(
                 request.path == "/api/file" -> {
                     if (!authorized(request)) sendText(output, 401, "Unauthorized", "Password required")
                     else serveFile(output, request)
+                }
+                request.path == "/api/screen" -> {
+                    if (!authorized(request)) sendText(output, 401, "Unauthorized", "Password required")
+                    else serveScreen(output, socket)
                 }
                 else -> sendText(output, 404, "Not Found", "Not found")
             }
@@ -167,7 +180,113 @@ class HttpFileServer(
                     lines[i].substring(idx + 1).trim()
             }
         }
-        return Request(method, URLDecoder.decode(path, "UTF-8"), query, headers)
+        var body = ByteArray(0)
+        val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
+        if (contentLength > 0) {
+            val toRead = minOf(contentLength, 64 * 1024)
+            body = ByteArray(toRead)
+            var read = 0
+            while (read < toRead) {
+                val n = input.read(body, read, toRead - read)
+                if (n == -1) break
+                read += n
+            }
+            if (read < toRead) body = body.copyOf(read)
+        }
+        return Request(method, URLDecoder.decode(path, "UTF-8"), query, headers, body)
+    }
+
+    // ---------------------------------------------------------- screen mirror
+
+    private fun controlAllowedByHost(): Boolean =
+        Util.prefs(context).getBoolean("allowControl", false)
+
+    private fun controlAvailable(): Boolean =
+        controlAllowedByHost() && ControlAccessibilityService.isEnabled
+
+    /** MJPEG stream of the host screen; frames come from ScreenShareService. */
+    private fun serveScreen(output: OutputStream, socket: Socket) {
+        if (!ScreenShareState.isSharing) {
+            sendText(output, 409, "Conflict", "Host is not sharing their screen")
+            return
+        }
+        socket.soTimeout = 0
+        val headers = "HTTP/1.1 200 OK\r\n" +
+            "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n" +
+            "Cache-Control: no-cache, no-store\r\n" +
+            "Connection: close\r\n\r\n"
+        output.write(headers.toByteArray(Charsets.UTF_8))
+        output.flush()
+
+        var lastSeq = -1L
+        while (running.get() && ScreenShareState.isSharing && !socket.isClosed) {
+            val seq = ScreenShareState.frameSeq
+            val jpeg = ScreenShareState.latestJpeg
+            if (jpeg == null || seq == lastSeq) {
+                Thread.sleep(30)
+                continue
+            }
+            lastSeq = seq
+            val part = "--frame\r\nContent-Type: image/jpeg\r\n" +
+                "Content-Length: ${jpeg.size}\r\n\r\n"
+            output.write(part.toByteArray(Charsets.UTF_8))
+            output.write(jpeg)
+            output.write("\r\n".toByteArray(Charsets.UTF_8))
+            output.flush()
+        }
+    }
+
+    /** Remote-control input; host must have enabled it + accessibility. */
+    private fun handleControl(output: OutputStream, request: Request) {
+        if (!controlAllowedByHost()) {
+            sendText(
+                output, 403, "Forbidden",
+                "Remote control is turned off on the host phone " +
+                    "(Create Server > Allow remote control)"
+            )
+            return
+        }
+        val service = ControlAccessibilityService.instance
+        if (service == null) {
+            sendText(
+                output, 409, "Conflict",
+                "Control permission is not enabled on the host phone " +
+                    "(Settings > Accessibility > WiFi File Share control)"
+            )
+            return
+        }
+        val json = try {
+            JSONObject(String(request.body, Charsets.UTF_8))
+        } catch (_: Exception) {
+            sendText(output, 400, "Bad Request", "Invalid JSON")
+            return
+        }
+        val ok = when (json.optString("action")) {
+            "tap" -> service.tap(
+                json.optDouble("x", 0.5).toFloat(),
+                json.optDouble("y", 0.5).toFloat()
+            )
+            "longpress" -> service.tap(
+                json.optDouble("x", 0.5).toFloat(),
+                json.optDouble("y", 0.5).toFloat(),
+                longPress = true
+            )
+            "swipe" -> service.swipe(
+                json.optDouble("x", 0.5).toFloat(),
+                json.optDouble("y", 0.5).toFloat(),
+                json.optDouble("x2", 0.5).toFloat(),
+                json.optDouble("y2", 0.5).toFloat(),
+                json.optLong("duration", 300)
+            )
+            "back", "home", "recents", "notifications" ->
+                service.global(json.optString("action"))
+            else -> false
+        }
+        val reply = JSONObject().put("ok", ok)
+        sendBytes(
+            output, if (ok) 200 else 400, if (ok) "OK" else "Bad Request",
+            "application/json", reply.toString().toByteArray(Charsets.UTF_8)
+        )
     }
 
     private fun authorized(request: Request): Boolean {

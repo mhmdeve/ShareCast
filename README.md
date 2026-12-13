@@ -31,6 +31,16 @@ no internet, no cables, no accounts. One app does both jobs: any phone can
 
 Streaming uses HTTP Range requests, so seeking in a large video is instant.
 
+### Screen mirroring & remote control 🪞
+- Host: **Create Server → Start screen sharing** (Android asks for consent
+  every time), optionally turn on **Allow remote control** and enable the
+  **WiFi File Share control** accessibility permission
+- Client: tap **🪞** while browsing — see the host's screen live, tap /
+  long-press / swipe to control it, plus Back / Home / Recents buttons
+- Also works in the browser UI (Mirror screen button, click to tap)
+- Control is off by default and needs *both* the host's switch and the
+  accessibility permission; the server password (when set) also applies
+
 ## How to test
 1. Install the APK (from the GitHub Actions artifact) on two phones.
 2. Connect both to the **same Wi-Fi** (or turn on one phone's hotspot and join it).
@@ -64,6 +74,8 @@ gradle assembleDebug
 | `GET /api/info` | `{"name": "...", "passwordRequired": bool}` |
 | `GET /api/list?path=<rel>` | JSON folder listing |
 | `GET /api/file?path=<rel>[&download=1]` | File bytes, `Range` supported |
+| `GET /api/screen` | MJPEG stream of the host screen (when sharing) |
+| `POST /api/control` | Remote control: `tap` / `longpress` / `swipe` / `back` / `home` / `recents` |
 
 Password is sent in the `X-FileShare-Password` header (or `?pw=` for browser links).
 

@@ -19,7 +19,12 @@ data class RemoteFile(
     val mime: String
 )
 
-data class ServerInfo(val name: String, val passwordRequired: Boolean)
+data class ServerInfo(
+    val name: String,
+    val passwordRequired: Boolean,
+    val screenSharing: Boolean = false,
+    val controlAvailable: Boolean = false
+)
 
 class ApiException(val code: Int, message: String) : Exception(message)
 
@@ -56,6 +61,35 @@ object ApiClient {
         return "${uri.scheme}://$host:$port"
     }
 
+    fun screenUrl(base: String): String = "$base/api/screen"
+
+    /** Sends one remote-control action (tap/swipe/back/home/recents). */
+    fun control(base: String, password: String, json: JSONObject) {
+        val conn = URL("$base/api/control").openConnection() as HttpURLConnection
+        conn.connectTimeout = 5000
+        conn.readTimeout = 5000
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json")
+        if (password.isNotEmpty()) {
+            conn.setRequestProperty(PASSWORD_HEADER, passwordHeaderValue(password))
+        }
+        try {
+            conn.outputStream.use { it.write(json.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val body = try {
+                    conn.errorStream?.bufferedReader()?.readText()?.trim()
+                } catch (_: Exception) {
+                    null
+                }
+                throw ApiException(code, body?.ifEmpty { null } ?: "Control failed (HTTP $code)")
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun fileUrl(base: String, path: String, download: Boolean = false): String =
         "$base/api/file?path=${Util.encode(path)}" + if (download) "&download=1" else ""
 
@@ -63,7 +97,9 @@ object ApiClient {
         val json = JSONObject(get("$base/api/info", ""))
         return ServerInfo(
             name = json.optString("name", "File Server"),
-            passwordRequired = json.optBoolean("passwordRequired", false)
+            passwordRequired = json.optBoolean("passwordRequired", false),
+            screenSharing = json.optBoolean("screenSharing", false),
+            controlAvailable = json.optBoolean("controlAvailable", false)
         )
     }
 
