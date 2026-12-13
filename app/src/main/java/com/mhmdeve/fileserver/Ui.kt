@@ -223,9 +223,11 @@ object Ui {
                 else -> InputType.TYPE_CLASS_TEXT
             }
         }
+        // TextInputLayout is a LinearLayout and casts child params to
+        // LinearLayout.LayoutParams in addView — plain ViewGroup params crash.
         addView(
             edit,
-            ViewGroup.LayoutParams(
+            LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
