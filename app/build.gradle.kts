@@ -15,6 +15,20 @@ android {
         versionName = "1.1"
     }
 
+    signingConfigs {
+        create("release") {
+            // Real signing key, supplied by CI from GitHub Secrets.
+            // Never commit the keystore or passwords to this public repo.
+            val keystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -23,11 +37,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Signed with the debug key so the release APK is installable
-            // for testing. For Play Store distribution, create a real
-            // keystore, add it as GitHub secrets, and point signingConfig
-            // at it instead.
-            signingConfig = signingConfigs.getByName("debug")
+            // Use the real release key when CI provides it via secrets;
+            // fall back to the debug key so local/PR builds still produce
+            // an installable APK before the secrets are configured.
+            signingConfig = if (System.getenv("RELEASE_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfigs.getByName("debug")
+            } else {
+                signingConfigs.getByName("release")
+            }
         }
     }
     lint {
