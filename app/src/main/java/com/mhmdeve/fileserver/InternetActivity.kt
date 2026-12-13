@@ -42,6 +42,8 @@ class InternetActivity : AppCompatActivity() {
     private var session: RtcSession? = null
     private var broker: PeerBroker? = null
     private var remotePeerId: String? = null
+    private val sentSignaling = mutableListOf<Pair<String, JSONObject>>()
+    @Volatile private var answerReceived = false
     private var folderLabel: TextView? = null
 
     private val pickFolder = registerForActivityResult(
@@ -107,6 +109,7 @@ class InternetActivity : AppCompatActivity() {
 
     // host state
     @Volatile private var mirrorWanted = false
+    private val earlyCandidates = mutableListOf<Triple<String, String?, Int>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -151,9 +154,7 @@ class InternetActivity : AppCompatActivity() {
             onIceCandidate = { candidate ->
                 val dst = remotePeerId
                 if (dst != null) {
-                    broker?.send(
-                        "CANDIDATE", dst,
-                        JSONObject()
+                    val candidatePayload = JSONObject()
                             .put(
                                 "candidate",
                                 JSONObject()
@@ -163,7 +164,12 @@ class InternetActivity : AppCompatActivity() {
                             )
                             .put("type", "data")
                             .put("connectionId", "sharecast")
-                    )
+                    if (!isHost) {
+                        synchronized(sentSignaling) {
+                            sentSignaling.add("CANDIDATE" to candidatePayload)
+                        }
+                    }
+                    broker?.send("CANDIDATE", dst, candidatePayload)
                 }
             }
         ).also { session = it }
@@ -325,18 +331,39 @@ class InternetActivity : AppCompatActivity() {
             peerId = myId,
             onOpen = {
                 val rtc = newSession()
+                answerReceived = false
+                synchronized(sentSignaling) { sentSignaling.clear() }
                 rtc.createOfferSdp { sdp ->
-                    broker?.send(
-                        "OFFER", remotePeerId!!,
-                        JSONObject()
-                            .put("sdp", JSONObject().put("type", "offer").put("sdp", sdp))
-                            .put("type", "data")
-                            .put("connectionId", "sharecast")
-                            .put("label", "sharecast")
-                            .put("reliable", true)
-                            .put("pin", pin)
-                    )
+                    val offerPayload = JSONObject()
+                        .put("sdp", JSONObject().put("type", "offer").put("sdp", sdp))
+                        .put("type", "data")
+                        .put("connectionId", "sharecast")
+                        .put("label", "sharecast")
+                        .put("reliable", true)
+                        .put("pin", pin)
+                    synchronized(sentSignaling) {
+                        sentSignaling.add(0, "OFFER" to offerPayload)
+                    }
+                    broker?.send("OFFER", remotePeerId!!, offerPayload)
                     setStatus("Asking the host to accept… (offer sent)")
+                    // Resend offer+candidates until the host answers: covers
+                    // the host coming online after the guest, or a dropped
+                    // signaling message.
+                    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                    var attempts = 0
+                    val resend = object : Runnable {
+                        override fun run() {
+                            if (answerReceived || session?.isOpen == true || attempts >= 6) return
+                            attempts++
+                            android.util.Log.d("ShareCastRTC", "resending offer attempt $attempts")
+                            val messages = synchronized(sentSignaling) { sentSignaling.toList() }
+                            messages.forEach { (type, payload) ->
+                                broker?.send(type, remotePeerId!!, payload)
+                            }
+                            handler.postDelayed(this, 5000)
+                        }
+                    }
+                    handler.postDelayed(resend, 5000)
                 }
                 // Timeout: wrong PIN, host offline, or strict NAT.
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -383,7 +410,14 @@ class InternetActivity : AppCompatActivity() {
                 remotePeerId = src
                 setStatus("Guest connecting… (offer received, PIN ok)")
                 val sdp = payload.optJSONObject("sdp")?.optString("sdp") ?: return
-                newSession().acceptOfferSdp(sdp) { answer ->
+                val hostSession = newSession()
+                synchronized(earlyCandidates) {
+                    earlyCandidates.forEach {
+                        hostSession.addIceCandidate(it.first, it.second, it.third)
+                    }
+                    earlyCandidates.clear()
+                }
+                hostSession.acceptOfferSdp(sdp) { answer ->
                     broker?.send(
                         "ANSWER", src,
                         JSONObject()
@@ -394,17 +428,24 @@ class InternetActivity : AppCompatActivity() {
                 }
             }
             "ANSWER" -> {
+                answerReceived = true
                 val sdp = payload.optJSONObject("sdp")?.optString("sdp") ?: return
                 setStatus("Host accepted — connecting directly…")
                 session?.acceptAnswerSdp(sdp)
             }
             "CANDIDATE" -> {
                 val candidate = payload.optJSONObject("candidate") ?: return
-                session?.addIceCandidate(
+                val triple = Triple(
                     candidate.optString("candidate"),
                     candidate.optString("sdpMid").ifEmpty { null },
                     candidate.optInt("sdpMLineIndex")
                 )
+                val current = session
+                if (current == null) {
+                    synchronized(earlyCandidates) { earlyCandidates.add(triple) }
+                } else {
+                    current.addIceCandidate(triple.first, triple.second, triple.third)
+                }
             }
             "LEAVE", "EXPIRE" -> setStatus("The other phone disconnected.")
         }

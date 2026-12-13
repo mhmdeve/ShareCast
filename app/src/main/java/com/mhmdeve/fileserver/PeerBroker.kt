@@ -112,8 +112,8 @@ class PeerBroker(
             .put("type", type)
             .put("dst", dst)
             .put("payload", payload)
-        android.util.Log.d("ShareCastRTC", "broker send $type to $dst")
-        socket?.send(message.toString())
+        val queued = socket?.send(message.toString()) ?: false
+        android.util.Log.d("ShareCastRTC", "broker send $type to $dst queued=$queued")
     }
 
     fun close() {
