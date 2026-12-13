@@ -11,17 +11,23 @@ android {
         applicationId = "com.mhmdeve.fileserver"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Signed with the debug key so the release APK is installable
+            // for testing. For Play Store distribution, create a real
+            // keystore, add it as GitHub secrets, and point signingConfig
+            // at it instead.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
