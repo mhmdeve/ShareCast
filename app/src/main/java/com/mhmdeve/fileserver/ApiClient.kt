@@ -35,6 +35,16 @@ class ApiException(val code: Int, message: String) : Exception(message)
 object ApiClient {
     const val PASSWORD_HEADER = "X-FileShare-Password"
 
+    /**
+     * Password as sent in the header: URL-encoded UTF-8. Raw header values
+     * cannot reliably carry non-ASCII characters (or leading/trailing
+     * spaces), so an unencoded password with e.g. Urdu characters would
+     * never match on the server even when typed correctly. The server
+     * URL-decodes the header (and still accepts a raw ASCII password from
+     * older builds).
+     */
+    fun passwordHeaderValue(password: String): String = Util.encode(password)
+
     /** Normalizes "192.168.1.5", "192.168.1.5:8080" or a full URL to "http://host:port". */
     fun normalizeBase(input: String): String {
         var s = input.trim().trimEnd('/')
@@ -83,7 +93,7 @@ object ApiClient {
         conn.connectTimeout = 8000
         conn.readTimeout = 15000
         conn.requestMethod = "GET"
-        if (password.isNotEmpty()) conn.setRequestProperty(PASSWORD_HEADER, password)
+        if (password.isNotEmpty()) conn.setRequestProperty(PASSWORD_HEADER, passwordHeaderValue(password))
         try {
             val code = conn.responseCode
             if (code == 401) throw ApiException(401, "Wrong or missing password")
@@ -109,7 +119,7 @@ object ApiClient {
                 )
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(true)
-            if (password.isNotEmpty()) request.addRequestHeader(PASSWORD_HEADER, password)
+            if (password.isNotEmpty()) request.addRequestHeader(PASSWORD_HEADER, passwordHeaderValue(password))
             val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             dm.enqueue(request)
             Toast.makeText(ctx, "Downloading ${file.name}…", Toast.LENGTH_SHORT).show()

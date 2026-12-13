@@ -172,10 +172,21 @@ class HttpFileServer(
 
     private fun authorized(request: Request): Boolean {
         if (password.isEmpty()) return true
-        val given = request.headers[ApiClient.PASSWORD_HEADER.lowercase()]
-            ?: request.query["pw"]
-            ?: return false
-        return given == password
+        val header = request.headers[ApiClient.PASSWORD_HEADER.lowercase()]
+        if (header != null) {
+            // Clients URL-encode the header so non-ASCII passwords survive
+            // HTTP header encoding; also accept the raw value so older
+            // builds (raw ASCII password) keep working.
+            if (header == password) return true
+            val decoded = try {
+                URLDecoder.decode(header, "UTF-8")
+            } catch (_: Exception) {
+                null
+            }
+            return decoded == password
+        }
+        // Browser links pass ?pw=, already URL-decoded while parsing.
+        return request.query["pw"] == password
     }
 
     // ------------------------------------------------------------------ files

@@ -98,7 +98,7 @@ class PlayerActivity : AppCompatActivity() {
             .setAllowCrossProtocolRedirects(true)
         if (password.isNotEmpty()) {
             httpFactory.setDefaultRequestProperties(
-                mapOf(ApiClient.PASSWORD_HEADER to password)
+                mapOf(ApiClient.PASSWORD_HEADER to ApiClient.passwordHeaderValue(password))
             )
         }
 

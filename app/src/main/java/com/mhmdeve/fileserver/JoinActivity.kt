@@ -6,6 +6,8 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -39,6 +41,17 @@ class JoinActivity : AppCompatActivity() {
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // Android's NSD allows only one resolveService in flight at a time on
+    // older versions; resolving every found service immediately makes the
+    // extra resolves fail with FAILURE_ALREADY_ACTIVE, and a swallowed
+    // failure means that server never appears in the list. Queue resolves
+    // and run them one at a time instead. All queue state is touched only
+    // on the main thread.
+    private val resolveQueue = ArrayDeque<NsdServiceInfo>()
+    private var resolving = false
+    private var discoveryGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -184,7 +197,7 @@ class JoinActivity : AppCompatActivity() {
                     }
                 }
                 override fun onServiceFound(info: NsdServiceInfo) {
-                    resolve(manager, info)
+                    runOnUiThread { enqueueResolve(manager, info) }
                 }
             }
             discoveryListener = listener
@@ -194,28 +207,64 @@ class JoinActivity : AppCompatActivity() {
         }
     }
 
+    /** Main thread only. */
+    private fun enqueueResolve(manager: NsdManager, info: NsdServiceInfo) {
+        if (resolveQueue.any { it.serviceName == info.serviceName }) return
+        resolveQueue.addLast(info)
+        pumpResolveQueue(manager)
+    }
+
+    /** Main thread only. Starts the next queued resolve, if none is running. */
     @Suppress("DEPRECATION")
-    private fun resolve(manager: NsdManager, info: NsdServiceInfo) {
+    private fun pumpResolveQueue(manager: NsdManager) {
+        if (resolving) return
+        val info = resolveQueue.removeFirstOrNull() ?: return
+        resolving = true
+        val generation = discoveryGeneration
         try {
             manager.resolveService(info, object : NsdManager.ResolveListener {
-                override fun onResolveFailed(info: NsdServiceInfo, code: Int) {}
-                override fun onServiceResolved(resolved: NsdServiceInfo) {
-                    val host = resolved.host?.hostAddress ?: return
-                    val pw = resolved.attributes["pw"]?.let { String(it) } == "1"
-                    val server = DiscoveredServer(
-                        name = resolved.serviceName ?: "File Server",
-                        host = host,
-                        port = resolved.port,
-                        passwordRequired = pw
-                    )
+                override fun onResolveFailed(failed: NsdServiceInfo, code: Int) {
                     runOnUiThread {
-                        discovered.removeAll { it.host == server.host && it.port == server.port }
-                        discovered.add(server)
-                        refreshDiscovered()
+                        if (generation != discoveryGeneration) return@runOnUiThread
+                        resolving = false
+                        if (code == NsdManager.FAILURE_ALREADY_ACTIVE) {
+                            // Another resolve was still active; retry this
+                            // service shortly instead of losing it for good.
+                            resolveQueue.addFirst(failed)
+                            mainHandler.postDelayed(
+                                { if (generation == discoveryGeneration) pumpResolveQueue(manager) },
+                                800
+                            )
+                        } else {
+                            pumpResolveQueue(manager)
+                        }
+                    }
+                }
+
+                override fun onServiceResolved(resolved: NsdServiceInfo) {
+                    val host = resolved.host?.hostAddress
+                    val pw = resolved.attributes["pw"]?.let { String(it) } == "1"
+                    runOnUiThread {
+                        if (generation != discoveryGeneration) return@runOnUiThread
+                        resolving = false
+                        if (host != null) {
+                            val server = DiscoveredServer(
+                                name = resolved.serviceName ?: "File Server",
+                                host = host,
+                                port = resolved.port,
+                                passwordRequired = pw
+                            )
+                            discovered.removeAll { it.host == server.host && it.port == server.port }
+                            discovered.add(server)
+                            refreshDiscovered()
+                        }
+                        pumpResolveQueue(manager)
                     }
                 }
             })
         } catch (_: Exception) {
+            resolving = false
+            pumpResolveQueue(manager)
         }
     }
 
@@ -235,6 +284,11 @@ class JoinActivity : AppCompatActivity() {
     }
 
     private fun stopDiscovery() {
+        // Invalidate any in-flight resolve callback and drop queued ones,
+        // so a stale callback cannot pump a later discovery's queue.
+        discoveryGeneration++
+        resolveQueue.clear()
+        resolving = false
         try {
             discoveryListener?.let { nsdManager?.stopServiceDiscovery(it) }
         } catch (_: Exception) {}

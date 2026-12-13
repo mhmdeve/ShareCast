@@ -25,8 +25,9 @@ button{background:#0284c7;color:#fff;border:0;border-radius:8px;padding:8px 14px
 <div id="list">Loading…</div>
 <script>
 var pw = sessionStorage.getItem('pw') || '';
+var pwPrompted = false;
 var currentPath = '';
-function api(url){ return fetch(url,{headers:{'X-FileShare-Password':pw}}); }
+function api(url){ return fetch(url,{headers:{'X-FileShare-Password':encodeURIComponent(pw)}}); }
 function fileUrl(path,dl){ return '/api/file?path='+encodeURIComponent(path)
   +(dl?'&download=1':'')+(pw?'&pw='+encodeURIComponent(pw):''); }
 function fmt(n){ if(n<0)return''; var u=['B','KB','MB','GB','TB'],i=0;
@@ -37,7 +38,17 @@ function load(path){
   currentPath = path;
   document.getElementById('crumb').textContent = '/' + path;
   api('/api/list?path='+encodeURIComponent(path)).then(function(r){
-    if(r.status===401){ pw = prompt('Server password:')||'';
+    if(r.status===401){
+      // Prompt once only: re-prompting on every 401 traps the user in an
+      // endless prompt loop when the password is wrong or cancelled.
+      if(pwPrompted){
+        pw=''; sessionStorage.removeItem('pw');
+        document.getElementById('list').textContent =
+          'Wrong password. Reload the page to try again.';
+        return null;
+      }
+      pwPrompted = true;
+      pw = prompt('Server password:')||'';
       sessionStorage.setItem('pw',pw); return load(path); }
     return r.json();
   }).then(function(data){
