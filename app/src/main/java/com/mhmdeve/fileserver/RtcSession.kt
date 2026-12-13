@@ -30,7 +30,8 @@ class RtcSession(
     private val onState: (String) -> Unit,
     private val onOpen: () -> Unit,
     private val onText: (String) -> Unit,
-    private val onBinary: (ByteArray) -> Unit
+    private val onBinary: (ByteArray) -> Unit,
+    private val onIceCandidate: ((org.webrtc.IceCandidate) -> Unit)? = null
 ) {
     private val appContext = context.applicationContext
     private var factory: PeerConnectionFactory? = null
@@ -78,7 +79,7 @@ class RtcSession(
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
                 if (state == PeerConnection.IceGatheringState.COMPLETE) deliverCode()
             }
-            override fun onIceCandidate(candidate: IceCandidate) {}
+            override fun onIceCandidate(candidate: IceCandidate) { onIceCandidate?.invoke(candidate) }
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
             override fun onAddStream(stream: MediaStream) {}
             override fun onRemoveStream(stream: MediaStream) {}
@@ -153,6 +154,45 @@ class RtcSession(
         codeDelivered = true
         val type = if (description.type == SessionDescription.Type.OFFER) "offer" else "answer"
         callback(encode(type, description.description))
+    }
+
+    // ---- broker signaling (trickle ICE, SDP exchanged immediately) ----
+
+    fun createOfferSdp(callback: (String) -> Unit) {
+        val pc = ensurePeer()
+        attachChannel(pc.createDataChannel("sharecast", DataChannel.Init().apply { ordered = true }))
+        pc.createOffer(sdpObserver { description ->
+            if (description.description.isNotEmpty()) {
+                pc.setLocalDescription(sdpObserver {}, description)
+                callback(description.description)
+            }
+        }, MediaConstraints())
+    }
+
+    fun acceptOfferSdp(sdp: String, callback: (String) -> Unit) {
+        val pc = ensurePeer()
+        pc.setRemoteDescription(sdpObserver {
+            pc.createAnswer(sdpObserver { description ->
+                if (description.description.isNotEmpty()) {
+                    pc.setLocalDescription(sdpObserver {}, description)
+                    callback(description.description)
+                }
+            }, MediaConstraints())
+        }, SessionDescription(SessionDescription.Type.OFFER, sdp))
+    }
+
+    fun acceptAnswerSdp(sdp: String) {
+        ensurePeer().setRemoteDescription(
+            sdpObserver {},
+            SessionDescription(SessionDescription.Type.ANSWER, sdp)
+        )
+    }
+
+    fun addIceCandidate(candidate: String, sdpMid: String?, sdpMLineIndex: Int) {
+        try {
+            peer?.addIceCandidate(IceCandidate(sdpMid, sdpMLineIndex, candidate))
+        } catch (e: Exception) {
+        }
     }
 
     fun sendText(text: String): Boolean {

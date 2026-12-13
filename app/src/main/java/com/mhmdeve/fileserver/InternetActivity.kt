@@ -40,6 +40,59 @@ class InternetActivity : AppCompatActivity() {
     private lateinit var statusLabel: TextView
     private lateinit var content: LinearLayout
     private var session: RtcSession? = null
+    private var broker: PeerBroker? = null
+    private var remotePeerId: String? = null
+    private var folderLabel: TextView? = null
+
+    private val pickFolder = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+            }
+            Util.prefs(this).edit().putString("folderUri", uri.toString()).apply()
+            folderLabel?.text = folderDisplayName()
+            setStatus("Folder selected — you are ready to share.")
+        }
+    }
+
+    private fun folderDisplayName(): String {
+        val uri = Util.prefs(this).getString("folderUri", null)?.let { Uri.parse(it) }
+            ?: return "No folder selected yet"
+        val name = try {
+            DocumentFile.fromTreeUri(this, uri)?.name
+        } catch (e: Exception) {
+            null
+        }
+        return "Sharing folder: ${name ?: uri.lastPathSegment ?: "selected folder"}"
+    }
+
+    private fun hostId(): String {
+        val prefs = Util.prefs(this)
+        var id = prefs.getString("internetId", null)
+        if (id == null) {
+            id = (100000000..999999999).random().toString()
+            prefs.edit().putString("internetId", id).apply()
+        }
+        return id
+    }
+
+    private fun hostPin(regenerate: Boolean = false): String {
+        val prefs = Util.prefs(this)
+        var pin = prefs.getString("internetPin", null)
+        if (pin == null || regenerate) {
+            pin = (1000..9999).random().toString()
+            prefs.edit().putString("internetPin", pin).apply()
+        }
+        return pin
+    }
+
+    private fun formatId(id: String): String =
+        id.chunked(3).joinToString(" ")
     private var isHost = false
     private val executor = Executors.newCachedThreadPool()
 
@@ -61,9 +114,8 @@ class InternetActivity : AppCompatActivity() {
         root.addView(
             Ui.subtitle(
                 this,
-                "Works anywhere, no account and no server. You exchange two " +
-                    "connection codes (copy/paste or any chat app), then the " +
-                    "phones connect directly and encrypted."
+                "Works anywhere, no account. Share your 9-digit ID and PIN, " +
+                    "and the phones connect directly and encrypted."
             )
         )
         statusLabel = Ui.status(this, "")
@@ -76,6 +128,7 @@ class InternetActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         mirrorWanted = false
+        broker?.close()
         session?.close()
         super.onDestroy()
     }
@@ -94,7 +147,22 @@ class InternetActivity : AppCompatActivity() {
                 }
             },
             onText = { text -> handleText(text) },
-            onBinary = { bytes -> handleBinary(bytes) }
+            onBinary = { bytes -> handleBinary(bytes) },
+            onIceCandidate = { candidate ->
+                val dst = remotePeerId
+                if (dst != null) {
+                    broker?.send(
+                        "CANDIDATE", dst,
+                        JSONObject().put(
+                            "candidate",
+                            JSONObject()
+                                .put("candidate", candidate.sdp)
+                                .put("sdpMid", candidate.sdpMid)
+                                .put("sdpMLineIndex", candidate.sdpMLineIndex)
+                        )
+                    )
+                }
+            }
         ).also { session = it }
     }
 
@@ -102,31 +170,220 @@ class InternetActivity : AppCompatActivity() {
 
     private fun showRolePicker() {
         content.removeAllViews()
+
+        // ---- Host card: folder + ID + PIN, one tap to go online ----
         val hostCard = Ui.card(this)
-        hostCard.addView(Ui.title(this, "Host — share this phone", 20f))
-        hostCard.addView(TextView(this).apply {
-            text = "Share your chosen folder (and screen, if sharing is on) " +
-                "with someone anywhere. You send them a code, they send one back."
-            textSize = 15f; setTextColor(Ui.MUTED)
+        hostCard.addView(Ui.title(this, "Share this phone", 20f))
+        folderLabel = TextView(this).apply {
+            text = folderDisplayName()
+            textSize = 15f
+            setTextColor(Ui.MUTED)
             setPadding(0, Ui.dp(this@InternetActivity, 6), 0, 0)
+        }
+        hostCard.addView(folderLabel)
+        hostCard.addView(Ui.smallButton(this, "Choose folder", iconRes = R.drawable.ic_folder).apply {
+            setOnClickListener { pickFolder.launch(null) }
         })
-        hostCard.addView(Ui.button(this, "Create connection code").apply {
-            setOnClickListener { showHostFlow() }
+        hostCard.addView(Ui.label(this, "YOUR ID"))
+        hostCard.addView(TextView(this).apply {
+            text = formatId(hostId())
+            textSize = 34f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Ui.TEXT)
+            letterSpacing = 0.08f
         })
+        hostCard.addView(Ui.label(this, "PIN"))
+        val pinLabel = TextView(this).apply {
+            text = hostPin()
+            textSize = 34f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Ui.TEAL)
+            letterSpacing = 0.2f
+        }
+        hostCard.addView(pinLabel)
+        hostCard.addView(Ui.button(this, "Go online and wait for connection").apply {
+            setOnClickListener { startHosting() }
+        })
+        val hostActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        hostActions.addView(Ui.smallButton(this, "Share ID + PIN", iconRes = R.drawable.ic_share).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { rightMargin = Ui.dp(this@InternetActivity, 10) }
+            setOnClickListener {
+                startActivity(
+                    Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "Connect to my ShareCast: ID ${formatId(hostId())}, PIN ${hostPin()}"
+                            )
+                        }, "Share ID and PIN"
+                    )
+                )
+            }
+        })
+        hostActions.addView(Ui.smallButton(this, "New PIN", iconRes = R.drawable.ic_refresh).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { pinLabel.text = hostPin(regenerate = true) }
+        })
+        hostCard.addView(hostActions)
         content.addView(hostCard)
 
+        // ---- Guest card: ID + PIN, one tap to connect ----
         val guestCard = Ui.card(this)
-        guestCard.addView(Ui.title(this, "Join — connect to a host", 20f))
-        guestCard.addView(TextView(this).apply {
-            text = "Paste the code the host sent you, then send your reply " +
-                "code back to them."
+        guestCard.addView(Ui.title(this, "Connect to another phone", 20f))
+        guestCard.addView(Ui.label(this, "HOST ID (9 DIGITS)"))
+        val idInput = Ui.input(this, "123 456 789", number = true)
+        guestCard.addView(idInput)
+        guestCard.addView(Ui.label(this, "PIN (4 DIGITS)"))
+        val pinInput = Ui.input(this, "1234", number = true)
+        guestCard.addView(pinInput)
+        guestCard.addView(Ui.button(this, "Connect", iconRes = R.drawable.ic_login).apply {
+            setOnClickListener {
+                val id = idInput.text.toString().filter { it.isDigit() }
+                val pin = pinInput.text.toString().filter { it.isDigit() }
+                when {
+                    id.length != 9 -> setStatus("Enter the host's 9-digit ID.")
+                    pin.length != 4 -> setStatus("Enter the 4-digit PIN.")
+                    else -> startJoining(id, pin)
+                }
+            }
+        })
+        content.addView(guestCard)
+
+        content.addView(TextView(this).apply {
+            text = "Advanced: exchange connection codes manually instead"
+            textSize = 14f
+            setTextColor(Ui.ACCENT)
+            gravity = Gravity.CENTER
+            setPadding(0, Ui.dp(this@InternetActivity, 10), 0, Ui.dp(this@InternetActivity, 10))
+            isClickable = true
+            setOnClickListener { showManualFlow() }
+        })
+    }
+
+    private fun startHosting() {
+        if (Util.prefs(this).getString("folderUri", null) == null) {
+            setStatus("Choose a folder first — that is what you will share.")
+            pickFolder.launch(null)
+            return
+        }
+        isHost = true
+        broker?.close()
+        setStatus("Going online…")
+        broker = PeerBroker(
+            peerId = "sharecast-" + hostId(),
+            onOpen = {
+                setStatus(
+                    "Online. Tell the other person your ID ${formatId(hostId())} " +
+                        "and PIN ${hostPin()} — waiting for them to connect…"
+                )
+            },
+            onMessage = { message -> handleBrokerMessage(message) },
+            onError = { error ->
+                if (error == "ID-TAKEN") {
+                    // Someone else registered this ID on the public broker;
+                    // pick a fresh one and retry.
+                    Util.prefs(this).edit().remove("internetId").apply()
+                    runOnUiThread { showRolePicker() }
+                    setStatus("That ID was taken — a new ID was generated. Go online again.")
+                } else {
+                    setStatus(error)
+                }
+            }
+        ).also { it.connect() }
+    }
+
+    private fun startJoining(hostId: String, pin: String) {
+        isHost = false
+        remotePeerId = "sharecast-$hostId"
+        broker?.close()
+        setStatus("Connecting…")
+        val myId = "sharecast-guest-" + (100000000..999999999).random()
+        broker = PeerBroker(
+            peerId = myId,
+            onOpen = {
+                val rtc = newSession()
+                rtc.createOfferSdp { sdp ->
+                    broker?.send(
+                        "OFFER", remotePeerId!!,
+                        JSONObject()
+                            .put("sdp", JSONObject().put("type", "offer").put("sdp", sdp))
+                            .put("pin", pin)
+                    )
+                    setStatus("Asking the host to accept…")
+                }
+                // Timeout: wrong PIN, host offline, or strict NAT.
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    if (session?.isOpen != true) {
+                        setStatus(
+                            "No answer. Check the ID and PIN, make sure the host " +
+                                "tapped Go online, and try again."
+                        )
+                    }
+                }, 25000)
+            },
+            onMessage = { message -> handleBrokerMessage(message) },
+            onError = { error -> setStatus(error) }
+        ).also { it.connect() }
+    }
+
+    private fun handleBrokerMessage(message: JSONObject) {
+        val src = message.optString("src")
+        val payload = message.optJSONObject("payload") ?: JSONObject()
+        when (message.optString("type")) {
+            "OFFER" -> {
+                if (!isHost) return
+                if (payload.optString("pin") != hostPin()) {
+                    setStatus("Someone tried to connect with a wrong PIN — refused.")
+                    return
+                }
+                remotePeerId = src
+                setStatus("Guest connecting…")
+                val sdp = payload.optJSONObject("sdp")?.optString("sdp") ?: return
+                newSession().acceptOfferSdp(sdp) { answer ->
+                    broker?.send(
+                        "ANSWER", src,
+                        JSONObject().put(
+                            "sdp",
+                            JSONObject().put("type", "answer").put("sdp", answer)
+                        )
+                    )
+                }
+            }
+            "ANSWER" -> {
+                val sdp = payload.optJSONObject("sdp")?.optString("sdp") ?: return
+                session?.acceptAnswerSdp(sdp)
+            }
+            "CANDIDATE" -> {
+                val candidate = payload.optJSONObject("candidate") ?: return
+                session?.addIceCandidate(
+                    candidate.optString("candidate"),
+                    candidate.optString("sdpMid").ifEmpty { null },
+                    candidate.optInt("sdpMLineIndex")
+                )
+            }
+            "LEAVE", "EXPIRE" -> setStatus("The other phone disconnected.")
+        }
+    }
+
+    private fun showManualFlow() {
+        content.removeAllViews()
+        val card = Ui.card(this)
+        card.addView(Ui.title(this, "Manual code exchange", 20f))
+        card.addView(TextView(this).apply {
+            text = "Use this only if ID + PIN cannot connect. Host creates a " +
+                "code, guest replies with a code, host pastes the reply."
             textSize = 15f; setTextColor(Ui.MUTED)
             setPadding(0, Ui.dp(this@InternetActivity, 6), 0, 0)
         })
-        guestCard.addView(Ui.button(this, "I have a host code").apply {
+        card.addView(Ui.button(this, "I am the host — create code").apply {
+            setOnClickListener { showHostFlow() }
+        })
+        card.addView(Ui.button(this, "I am the guest — I have a code").apply {
             setOnClickListener { showGuestFlow() }
         })
-        content.addView(guestCard)
+        content.addView(card)
     }
 
     private fun codeBox(code: String): LinearLayout {

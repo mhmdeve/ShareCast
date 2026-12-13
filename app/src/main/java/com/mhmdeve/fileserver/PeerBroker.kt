@@ -1,0 +1,71 @@
+package com.mhmdeve.fileserver
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/**
+ * Signaling through the free public PeerJS broker (0.peerjs.com).
+ * It only introduces the two phones by ID and forwards the WebRTC
+ * offer/answer/ICE messages; file/screen data then flows directly
+ * peer-to-peer, encrypted, never through the broker. No account,
+ * no server of our own, no cost.
+ */
+class PeerBroker(
+    private val peerId: String,
+    private val onOpen: () -> Unit,
+    private val onMessage: (JSONObject) -> Unit,
+    private val onError: (String) -> Unit
+) {
+    private var socket: WebSocket? = null
+    @Volatile private var closed = false
+
+    fun connect() {
+        val token = UUID.randomUUID().toString()
+        val url = "wss://0.peerjs.com/peerjs?key=peerjs&id=$peerId&token=$token"
+        val client = OkHttpClient.Builder()
+            .pingInterval(20, TimeUnit.SECONDS)
+            .build()
+        socket = client.newWebSocket(
+            Request.Builder().url(url).build(),
+            object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val json = try { JSONObject(text) } catch (e: Exception) { return }
+                    when (json.optString("type")) {
+                        "OPEN" -> onOpen()
+                        "ID-TAKEN" -> onError("ID-TAKEN")
+                        "ERROR" -> onError(json.optString("payload", "Broker error"))
+                        else -> onMessage(json)
+                    }
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (!closed) onError("Could not reach the connection service: ${t.message}")
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    if (!closed) onError("Connection service closed the session")
+                }
+            }
+        )
+    }
+
+    fun send(type: String, dst: String, payload: JSONObject) {
+        val message = JSONObject()
+            .put("type", type)
+            .put("dst", dst)
+            .put("payload", payload)
+        socket?.send(message.toString())
+    }
+
+    fun close() {
+        closed = true
+        try { socket?.close(1000, null) } catch (e: Exception) {}
+        socket = null
+    }
+}
