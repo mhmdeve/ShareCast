@@ -22,6 +22,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -31,11 +32,13 @@
 
         <activity
             android:name=".ServerActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="Create Server" />
 
         <activity
             android:name=".JoinActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="Join Server" />
 

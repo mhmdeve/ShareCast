@@ -29,6 +29,10 @@ data class DiscoveredServer(
 
 class JoinActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_ADDRESS = "address"
+    }
+
     private lateinit var addressInput: Ui.InputField
     private lateinit var passwordInput: Ui.InputField
     private lateinit var statusLabel: TextView
@@ -87,7 +91,10 @@ class JoinActivity : AppCompatActivity() {
         val manual = Ui.card(this)
         manual.addView(Ui.label(this, "SERVER ADDRESS"))
         addressInput = Ui.input(this, "192.168.1.5:8080")
-        addressInput.setText(prefs.getString("lastAddress", ""))
+        addressInput.setText(
+            intent.getStringExtra(EXTRA_ADDRESS)
+                ?: prefs.getString("lastAddress", "")
+        )
         manual.addView(addressInput)
         manual.addView(Ui.label(this, "PASSWORD (IF THE SERVER SET ONE)"))
         passwordInput = Ui.input(this, "Leave empty if no password", password = true)
@@ -138,6 +145,8 @@ class JoinActivity : AppCompatActivity() {
                 Util.prefs(this).edit()
                     .putString("lastAddress", base.removePrefix("http://"))
                     .apply()
+                Connections.record(this, info.name, base, info.passwordRequired)
+                Connections.active = ActiveConnection(info.name, base, password)
                 runOnUiThread {
                     startActivity(
                         Intent(this, BrowseActivity::class.java)

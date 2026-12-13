@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 class MainActivity : AppCompatActivity() {
 
     private lateinit var serverBanner: TextView
+    private lateinit var connectionsSection: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +82,11 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(serverBanner)
 
+        connectionsSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        root.addView(connectionsSection)
+
         root.addView(modeCard(
             iconRes = R.drawable.ic_dns,
             heading = "Create Server",
@@ -113,6 +119,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        renderConnections()
         val state = ServerService.State
         if (state.isRunning) {
             val ips = Util.localIpAddresses()
@@ -121,6 +128,128 @@ class MainActivity : AppCompatActivity() {
             serverBanner.visibility = android.view.View.VISIBLE
         } else {
             serverBanner.visibility = android.view.View.GONE
+        }
+    }
+
+    /** Active connection + previous connections, refreshed on resume. */
+    private fun renderConnections() {
+        connectionsSection.removeAllViews()
+
+        Connections.active?.let { active ->
+            val card = Ui.card(this)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(
+                Ui.iconBadge(
+                    this, R.drawable.ic_login,
+                    tint = Ui.TEAL, container = Ui.TERTIARY_CONTAINER
+                )
+            )
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(Ui.label(this, "CONNECTED TO"))
+            texts.addView(Ui.title(this, active.name, 19f))
+            texts.addView(TextView(this).apply {
+                text = active.address
+                textSize = 14f
+                setTextColor(Ui.MUTED)
+            })
+            row.addView(texts)
+            card.addView(row)
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            actions.addView(Ui.button(this, "Open files").apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { rightMargin = Ui.dp(this@MainActivity, 10) }
+                setOnClickListener {
+                    startActivity(
+                        Intent(this@MainActivity, BrowseActivity::class.java)
+                            .putExtra(BrowseActivity.EXTRA_BASE, active.base)
+                            .putExtra(BrowseActivity.EXTRA_PASSWORD, active.password)
+                            .putExtra(BrowseActivity.EXTRA_NAME, active.name)
+                    )
+                }
+            })
+            actions.addView(Ui.smallButton(this, "Disconnect").apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                )
+                setOnClickListener {
+                    Connections.active = null
+                    renderConnections()
+                }
+            })
+            card.addView(actions)
+            connectionsSection.addView(card)
+        }
+
+        val history = Connections.history(this)
+            .filter { it.address != Connections.active?.address }
+        if (history.isNotEmpty()) {
+            val card = Ui.card(this)
+            card.addView(Ui.label(this, "PREVIOUS CONNECTIONS"))
+            history.forEach { saved ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, Ui.dp(this@MainActivity, 8), 0, Ui.dp(this@MainActivity, 8))
+                    isClickable = true
+                    setOnClickListener {
+                        startActivity(
+                            Intent(this@MainActivity, JoinActivity::class.java)
+                                .putExtra(JoinActivity.EXTRA_ADDRESS, saved.address)
+                        )
+                    }
+                }
+                row.addView(
+                    Ui.iconBadge(
+                        this, R.drawable.ic_dns,
+                        tint = Ui.ACCENT, container = Ui.CARD2
+                    )
+                )
+                val texts = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    )
+                }
+                texts.addView(TextView(this).apply {
+                    text = saved.name
+                    textSize = 16f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(Ui.TEXT)
+                })
+                texts.addView(TextView(this).apply {
+                    text = saved.address +
+                        (if (saved.passwordRequired) "  ·  password" else "") +
+                        "  ·  " + relativeTime(saved.lastConnectedAt)
+                    textSize = 13f
+                    setTextColor(Ui.MUTED)
+                })
+                row.addView(texts)
+                row.addView(Ui.smallButton(this, "Remove").apply {
+                    setOnClickListener {
+                        Connections.remove(this@MainActivity, saved.address)
+                        renderConnections()
+                    }
+                })
+                card.addView(row)
+            }
+            connectionsSection.addView(card)
+        }
+    }
+
+    private fun relativeTime(at: Long): String {
+        val diff = System.currentTimeMillis() - at
+        val minutes = diff / 60_000
+        return when {
+            minutes < 1 -> "just now"
+            minutes < 60 -> "$minutes min ago"
+            minutes < 60 * 24 -> "${minutes / 60} h ago"
+            else -> "${minutes / (60 * 24)} d ago"
         }
     }
 

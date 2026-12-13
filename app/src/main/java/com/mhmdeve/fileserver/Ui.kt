@@ -100,6 +100,7 @@ object Ui {
         }
         val scroll = ScrollView(ctx).apply {
             isFillViewport = true
+            isFillViewport = true
             addView(
                 content,
                 ViewGroup.LayoutParams(
@@ -157,6 +158,7 @@ object Ui {
             setPadding(dp(ctx, 20), dp(ctx, 24), dp(ctx, 20), dp(ctx, 24))
         }
         val scroll = ScrollView(ctx).apply {
+            isFillViewport = true
             setBackgroundColor(BG)
             isFillViewport = true
             addView(
@@ -307,6 +309,21 @@ object Ui {
 
         override fun requestFocus(direction: Int, previouslyFocusedRect: android.graphics.Rect?): Boolean =
             edit.requestFocus(direction, previouslyFocusedRect)
+
+        init {
+            // When the keyboard opens, scroll this field into view so the
+            // user can always see what they are typing.
+            edit.setOnFocusChangeListener { view, hasFocus ->
+                if (hasFocus) {
+                    view.postDelayed({
+                        view.requestRectangleOnScreen(
+                            android.graphics.Rect(0, 0, view.width, view.height),
+                            false
+                        )
+                    }, 300)
+                }
+            }
+        }
     }
 
     fun input(

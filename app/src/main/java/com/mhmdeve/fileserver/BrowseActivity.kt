@@ -34,6 +34,11 @@ class BrowseActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Connections.active = ActiveConnection(
+            intent.getStringExtra(EXTRA_NAME) ?: "Server",
+            intent.getStringExtra(EXTRA_BASE) ?: "",
+            intent.getStringExtra(EXTRA_PASSWORD) ?: ""
+        )
         base = intent.getStringExtra(EXTRA_BASE) ?: ""
         password = intent.getStringExtra(EXTRA_PASSWORD) ?: ""
         serverName = intent.getStringExtra(EXTRA_NAME) ?: "Files"
