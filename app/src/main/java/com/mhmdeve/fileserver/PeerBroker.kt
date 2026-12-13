@@ -65,6 +65,10 @@ class PeerBroker(
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    android.util.Log.w(
+                        "ShareCastRTC",
+                        "broker failure http=${response?.code} error=${t.message}"
+                    )
                     if (!closed) {
                         onError("Connection service interrupted — reconnecting…")
                         scheduleReconnect()
@@ -72,6 +76,7 @@ class PeerBroker(
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    android.util.Log.w("ShareCastRTC", "broker closed code=$code reason=$reason")
                     if (!closed) {
                         onError("Connection service closed — reconnecting…")
                         scheduleReconnect()

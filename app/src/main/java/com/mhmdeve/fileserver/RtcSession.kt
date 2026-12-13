@@ -53,7 +53,23 @@ class RtcSession(
         factory = f
         val iceServers = listOf(
             PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
-            PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer()
+            PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
+            // Free public TURN relay (OpenRelay) for strict NATs where a
+            // direct path is impossible. These are the project's public
+            // demo credentials, intended for free use; relayed traffic
+            // stays encrypted end-to-end (DTLS), the relay only forwards.
+            PeerConnection.IceServer.builder("turn:openrelay.metered.ca:80")
+                .setUsername("openrelayproject")
+                .setPassword("openrelayproject")
+                .createIceServer(),
+            PeerConnection.IceServer.builder("turn:openrelay.metered.ca:443")
+                .setUsername("openrelayproject")
+                .setPassword("openrelayproject")
+                .createIceServer(),
+            PeerConnection.IceServer.builder("turn:openrelay.metered.ca:443?transport=tcp")
+                .setUsername("openrelayproject")
+                .setPassword("openrelayproject")
+                .createIceServer()
         )
         val config = PeerConnection.RTCConfiguration(iceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
@@ -82,7 +98,12 @@ class RtcSession(
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
+                android.util.Log.d("ShareCastRTC", "ICE gathering $state")
                 if (state == PeerConnection.IceGatheringState.COMPLETE) deliverCode()
+            }
+
+            override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
+                android.util.Log.d("ShareCastRTC", "Peer connection $state")
             }
             override fun onIceCandidate(candidate: IceCandidate) {
                 android.util.Log.d("ShareCastRTC", "local candidate ${candidate.sdp.take(60)}")

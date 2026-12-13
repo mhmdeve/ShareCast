@@ -359,6 +359,19 @@ class InternetActivity : AppCompatActivity() {
             "broker ${message.optString("type")} from ${message.optString("src")}"
         )
         val src = message.optString("src")
+        // Ignore signaling from anyone other than the expected peer
+        // (guest: only the host it dialed; host: only the guest whose
+        // PIN-checked offer it accepted).
+        val expected = remotePeerId
+        if (expected != null && src != expected &&
+            message.optString("type") != "OFFER"
+        ) {
+            android.util.Log.w(
+                "ShareCastRTC", "Ignoring ${message.optString("type")} from unexpected peer $src"
+            )
+            return
+        }
+        if (!isHost && expected != null && src != expected) return
         val payload = message.optJSONObject("payload") ?: JSONObject()
         when (message.optString("type")) {
             "OFFER" -> {
