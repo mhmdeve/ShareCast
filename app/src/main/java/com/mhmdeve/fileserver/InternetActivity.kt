@@ -153,13 +153,16 @@ class InternetActivity : AppCompatActivity() {
                 if (dst != null) {
                     broker?.send(
                         "CANDIDATE", dst,
-                        JSONObject().put(
-                            "candidate",
-                            JSONObject()
-                                .put("candidate", candidate.sdp)
-                                .put("sdpMid", candidate.sdpMid)
-                                .put("sdpMLineIndex", candidate.sdpMLineIndex)
-                        )
+                        JSONObject()
+                            .put(
+                                "candidate",
+                                JSONObject()
+                                    .put("candidate", candidate.sdp)
+                                    .put("sdpMid", candidate.sdpMid)
+                                    .put("sdpMLineIndex", candidate.sdpMLineIndex)
+                            )
+                            .put("type", "data")
+                            .put("connectionId", "sharecast")
                     )
                 }
             }
@@ -309,6 +312,10 @@ class InternetActivity : AppCompatActivity() {
                         "OFFER", remotePeerId!!,
                         JSONObject()
                             .put("sdp", JSONObject().put("type", "offer").put("sdp", sdp))
+                            .put("type", "data")
+                            .put("connectionId", "sharecast")
+                            .put("label", "sharecast")
+                            .put("reliable", true)
                             .put("pin", pin)
                     )
                     setStatus("Asking the host to accept…")
@@ -344,10 +351,10 @@ class InternetActivity : AppCompatActivity() {
                 newSession().acceptOfferSdp(sdp) { answer ->
                     broker?.send(
                         "ANSWER", src,
-                        JSONObject().put(
-                            "sdp",
-                            JSONObject().put("type", "answer").put("sdp", answer)
-                        )
+                        JSONObject()
+                            .put("sdp", JSONObject().put("type", "answer").put("sdp", answer))
+                            .put("type", "data")
+                            .put("connectionId", "sharecast")
                     )
                 }
             }

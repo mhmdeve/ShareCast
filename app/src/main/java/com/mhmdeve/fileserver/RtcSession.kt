@@ -39,6 +39,8 @@ class RtcSession(
     private var channel: DataChannel? = null
     private var pendingCodeCallback: ((String) -> Unit)? = null
     private var codeDelivered = false
+    private val pendingCandidates = mutableListOf<IceCandidate>()
+    @Volatile private var remoteSet = false
 
     val isOpen: Boolean get() = channel?.state() == DataChannel.State.OPEN
 
@@ -72,6 +74,8 @@ class RtcSession(
                         )
                     PeerConnection.IceConnectionState.DISCONNECTED ->
                         onState("Disconnected")
+                    PeerConnection.IceConnectionState.CHECKING ->
+                        onState("Connecting directly to the other phone…")
                     else -> {}
                 }
             }
@@ -172,6 +176,8 @@ class RtcSession(
     fun acceptOfferSdp(sdp: String, callback: (String) -> Unit) {
         val pc = ensurePeer()
         pc.setRemoteDescription(sdpObserver {
+            remoteSet = true
+            flushCandidates()
             pc.createAnswer(sdpObserver { description ->
                 if (description.description.isNotEmpty()) {
                     pc.setLocalDescription(sdpObserver {}, description)
@@ -183,14 +189,35 @@ class RtcSession(
 
     fun acceptAnswerSdp(sdp: String) {
         ensurePeer().setRemoteDescription(
-            sdpObserver {},
+            sdpObserver {
+                remoteSet = true
+                flushCandidates()
+            },
             SessionDescription(SessionDescription.Type.ANSWER, sdp)
         )
     }
 
+    private fun flushCandidates() {
+        synchronized(pendingCandidates) {
+            pendingCandidates.forEach { candidate ->
+                try { peer?.addIceCandidate(candidate) } catch (e: Exception) {}
+            }
+            pendingCandidates.clear()
+        }
+    }
+
     fun addIceCandidate(candidate: String, sdpMid: String?, sdpMLineIndex: Int) {
+        // Candidates can arrive before the remote description is set
+        // (trickle ICE races the answer). Buffer instead of dropping:
+        // dropped candidates were a likely cause of connections that
+        // never established.
+        val ice = IceCandidate(sdpMid, sdpMLineIndex, candidate)
+        if (!remoteSet) {
+            synchronized(pendingCandidates) { pendingCandidates.add(ice) }
+            return
+        }
         try {
-            peer?.addIceCandidate(IceCandidate(sdpMid, sdpMLineIndex, candidate))
+            peer?.addIceCandidate(ice)
         } catch (e: Exception) {
         }
     }

@@ -37,7 +37,10 @@ class PeerBroker(
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val json = try { JSONObject(text) } catch (e: Exception) { return }
                     when (json.optString("type")) {
-                        "OPEN" -> onOpen()
+                        "OPEN" -> {
+                            startHeartbeat()
+                            onOpen()
+                        }
                         "ID-TAKEN" -> onError("ID-TAKEN")
                         "ERROR" -> onError(json.optString("payload", "Broker error"))
                         else -> onMessage(json)
@@ -53,6 +56,19 @@ class PeerBroker(
                 }
             }
         )
+    }
+
+    private fun startHeartbeat() {
+        Thread {
+            while (!closed) {
+                try {
+                    Thread.sleep(20000)
+                    socket?.send("{\"type\":\"HEARTBEAT\"}")
+                } catch (e: Exception) {
+                    break
+                }
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     fun send(type: String, dst: String, payload: JSONObject) {
