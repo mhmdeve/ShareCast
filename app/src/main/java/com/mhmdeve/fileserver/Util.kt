@@ -35,16 +35,14 @@ object Util {
     fun isAudio(name: String): Boolean = ext(name) in audioExt
     fun isImage(name: String): Boolean = ext(name) in imageExt
 
-    fun iconFor(file: RemoteFile): String = when {
-        file.isDir -> "📁"
-        isVideo(file.name) -> "🎬"
-        isAudio(file.name) -> "🎵"
-        isImage(file.name) -> "🖼️"
-        ext(file.name) in setOf("zip", "rar", "7z", "tar", "gz") -> "🗜️"
-        ext(file.name) in setOf("pdf") -> "📕"
-        ext(file.name) in setOf("doc", "docx", "txt", "md") -> "📄"
-        ext(file.name) == "apk" -> "🤖"
-        else -> "📦"
+    fun iconResFor(file: RemoteFile): Int = when {
+        file.isDir -> R.drawable.ic_folder
+        isVideo(file.name) -> R.drawable.ic_movie
+        isAudio(file.name) -> R.drawable.ic_music
+        isImage(file.name) -> R.drawable.ic_image
+        ext(file.name) in setOf("zip", "rar", "7z", "tar", "gz") -> R.drawable.ic_archive
+        ext(file.name) == "apk" -> R.drawable.ic_apps
+        else -> R.drawable.ic_description
     }
 
     fun mimeFor(name: String): String = when (ext(name)) {

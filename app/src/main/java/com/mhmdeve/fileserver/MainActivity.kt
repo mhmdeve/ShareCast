@@ -13,7 +13,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val (scroll, root) = Ui.screen(this)
+        val (scroll, root) = Ui.scaffold(this, "ShareCast")
 
         root.addView(android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_launcher_foreground)
@@ -40,7 +40,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(serverBanner)
 
         root.addView(modeCard(
-            emoji = "🗄️",
+            iconRes = R.drawable.ic_dns,
             heading = "Create Server",
             body = "Share a folder and your screen from this phone. Others can browse, " +
                 "stream videos, download files and — with your permission — " +
@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
         ) { startActivity(Intent(this, ServerActivity::class.java)) })
 
         root.addView(modeCard(
-            emoji = "📥",
+            iconRes = R.drawable.ic_login,
             heading = "Join Server",
             body = "Connect to another phone sharing on this Wi-Fi. Play videos, " +
                 "download files, or mirror and control their screen.",
@@ -75,7 +75,7 @@ class MainActivity : AppCompatActivity() {
         if (state.isRunning) {
             val ips = Util.localIpAddresses()
             val address = if (ips.isNotEmpty()) "http://${ips[0]}:${state.port}" else "port ${state.port}"
-            serverBanner.text = "● Server running: ${state.serverName} — $address"
+            serverBanner.text = "Server running: ${state.serverName} — $address"
             serverBanner.visibility = android.view.View.VISIBLE
         } else {
             serverBanner.visibility = android.view.View.GONE
@@ -83,14 +83,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun modeCard(
-        emoji: String,
+        iconRes: Int,
         heading: String,
         body: String,
         buttonText: String,
         onClick: () -> Unit
     ): Ui.CardLayout {
         val card = Ui.card(this)
-        card.addView(Ui.title(this, "$emoji  $heading", 21f))
+        val headingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headingRow.addView(Ui.iconBadge(this, iconRes))
+        headingRow.addView(Ui.title(this, heading, 21f))
+        card.addView(headingRow)
         card.addView(TextView(this).apply {
             text = body
             textSize = 15f

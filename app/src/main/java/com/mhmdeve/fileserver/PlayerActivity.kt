@@ -34,7 +34,7 @@ import kotlin.math.abs
  *  - Double-tap centre: play / pause
  *  - Swipe left/right anywhere: slide to seek, release to jump
  *  - Single tap: show / hide controls
- *  - ⬇ downloads the video, speed button changes playback speed
+ *  - Download button saves the video, speed button changes playback speed
  *  - Position is remembered per video and resumed next time
  */
 class PlayerActivity : AppCompatActivity() {
@@ -74,11 +74,18 @@ class PlayerActivity : AppCompatActivity() {
 
         playerView = findViewById(R.id.playerView)
         topBar = findViewById(R.id.topBar)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(topBar) { v, insets ->
+            val bars = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars()
+            )
+            v.setPadding(v.paddingLeft, bars.top + Ui.dp(this, 8), v.paddingRight, v.paddingBottom)
+            insets
+        }
         indicator = findViewById(R.id.tvIndicator)
         speedButton = findViewById(R.id.btnSpeed)
         findViewById<TextView>(R.id.tvTitle).text = title
-        findViewById<TextView>(R.id.btnBack).setOnClickListener { finish() }
-        findViewById<TextView>(R.id.btnDownload).setOnClickListener {
+        findViewById<android.view.View>(R.id.btnBack).setOnClickListener { finish() }
+        findViewById<android.view.View>(R.id.btnDownload).setOnClickListener {
             ApiClient.download(
                 this, base, password,
                 RemoteFile(title, path, isDir = false, size = size, mime = Util.mimeFor(title))
@@ -197,7 +204,7 @@ class PlayerActivity : AppCompatActivity() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (dragging) {
                         exo.seekTo(dragTargetMs)
-                        showIndicator("▶ ${formatTime(dragTargetMs)}")
+                        showIndicator(formatTime(dragTargetMs))
                         dragging = false
                     }
                 }
@@ -220,17 +227,17 @@ class PlayerActivity : AppCompatActivity() {
         val target = (exo.currentPosition + direction * 10_000L)
             .coerceIn(0, maxOf(0, exo.duration))
         exo.seekTo(target)
-        showIndicator(if (direction > 0) "⏩ +${seconds}s" else "⏪ −${seconds}s")
+        showIndicator(if (direction > 0) "+${seconds}s" else "-${seconds}s")
     }
 
     private fun togglePlayPause() {
         val exo = player ?: return
         if (exo.isPlaying) {
             exo.pause()
-            showIndicator("⏸ Paused")
+            showIndicator("Paused")
         } else {
             exo.play()
-            showIndicator("▶ Playing")
+            showIndicator("Playing")
         }
     }
 

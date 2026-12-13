@@ -21,12 +21,12 @@ button{background:#0284c7;color:#fff;border:0;border-radius:8px;padding:8px 14px
 #mirror{display:none;max-width:100%;max-height:75vh;background:#000;border-radius:12px;margin:12px 0;cursor:pointer}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 </style></head><body>
-<h1>📡 $safeName</h1>
+<h1>$safeName</h1>
 <div class="bar">
-<button onclick="toggleMirror()">🪞 Mirror screen</button>
-<button onclick="control({action:'back'})">◀ Back</button>
-<button onclick="control({action:'home'})">● Home</button>
-<button onclick="control({action:'recents'})">■ Recents</button>
+<button onclick="toggleMirror()">Mirror screen</button>
+<button onclick="control({action:'back'})">Back</button>
+<button onclick="control({action:'home'})">Home</button>
+<button onclick="control({action:'recents'})">Recents</button>
 </div>
 <img id="mirror" alt="Host screen (click to tap)">
 <div id="crumb"></div>
@@ -65,13 +65,13 @@ function load(path){
     var list = document.getElementById('list'); list.innerHTML='';
     if(path){
       var up=document.createElement('div'); up.className='row';
-      up.innerHTML='<span>⬆️</span><span class="name">.. (up)</span>';
+      up.innerHTML='<span class="name">.. (up)</span>';
       up.onclick=function(){ load(path.split('/').slice(0,-1).join('/')); };
       list.appendChild(up);
     }
     data.entries.forEach(function(e){
       var row=document.createElement('div'); row.className='row';
-      var icon = e.isDir ? '📁' : (isVideo(e.name) ? '🎬' : '📦');
+      var icon = e.isDir ? 'Folder' : (isVideo(e.name) ? 'Video' : 'File');
       row.innerHTML='<span>'+icon+'</span><span class="name"></span><span class="size">'
         +(e.isDir?'':fmt(e.size))+'</span>';
       row.querySelector('.name').textContent=e.name;
@@ -84,7 +84,7 @@ function load(path){
         } else { window.location=fileUrl(e.path,true); }
       };
       if(!e.isDir){
-        var b=document.createElement('button'); b.textContent='⬇ Download';
+        var b=document.createElement('button'); b.textContent='Download';
         b.onclick=function(ev){ ev.stopPropagation(); window.location=fileUrl(e.path,true); };
         row.appendChild(b);
       }

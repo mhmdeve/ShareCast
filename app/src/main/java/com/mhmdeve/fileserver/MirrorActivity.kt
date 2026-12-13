@@ -56,31 +56,21 @@ class MirrorActivity : AppCompatActivity() {
             setBackgroundColor(Color.BLACK)
         }
 
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Ui.BG)
-            setPadding(Ui.dp(this@MirrorActivity, 8), Ui.dp(this@MirrorActivity, 8),
-                Ui.dp(this@MirrorActivity, 8), Ui.dp(this@MirrorActivity, 8))
+        val toolbar = Ui.toolbar(this, serverName) { finish() }
+        toolbar.menu.add(0, 1, 0, "Reconnect")
+            .setIcon(R.drawable.ic_refresh)
+            .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+        toolbar.menu.findItem(1).icon?.setTint(Ui.TEXT)
+        toolbar.setOnMenuItemClickListener { item ->
+            if (item.itemId == 1) {
+                startStream()
+                true
+            } else {
+                false
+            }
         }
-        topBar.addView(TextView(this).apply {
-            text = "←"
-            textSize = 24f
-            setTextColor(Ui.TEXT)
-            setPadding(Ui.dp(this@MirrorActivity, 8), 0, Ui.dp(this@MirrorActivity, 12), 0)
-            setOnClickListener { finish() }
-        })
-        topBar.addView(Ui.title(this, "🪞 $serverName", 19f).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        topBar.addView(TextView(this).apply {
-            text = "🔄"
-            textSize = 19f
-            setPadding(Ui.dp(this@MirrorActivity, 10), Ui.dp(this@MirrorActivity, 4),
-                Ui.dp(this@MirrorActivity, 6), Ui.dp(this@MirrorActivity, 4))
-            setOnClickListener { startStream() }
-        })
-        root.addView(topBar)
+        root.addView(toolbar)
+        Ui.applyInsets(root)
 
         statusLabel = TextView(this).apply {
             text = "Connecting…"
@@ -107,9 +97,9 @@ class MirrorActivity : AppCompatActivity() {
             setBackgroundColor(Ui.BG)
             setPadding(0, Ui.dp(this@MirrorActivity, 6), 0, Ui.dp(this@MirrorActivity, 10))
         }
-        controls.addView(controlButton("◀ Back") { sendControl(JSONObject().put("action", "back")) })
-        controls.addView(controlButton("● Home") { sendControl(JSONObject().put("action", "home")) })
-        controls.addView(controlButton("■ Recents") { sendControl(JSONObject().put("action", "recents")) })
+        controls.addView(controlButton("Back", R.drawable.ic_arrow_back) { sendControl(JSONObject().put("action", "back")) })
+        controls.addView(controlButton("Home", R.drawable.ic_home) { sendControl(JSONObject().put("action", "home")) })
+        controls.addView(controlButton("Recents", R.drawable.ic_recents) { sendControl(JSONObject().put("action", "recents")) })
         root.addView(controls)
 
         setContentView(root)
@@ -118,9 +108,10 @@ class MirrorActivity : AppCompatActivity() {
 
     private fun controlButton(
         text: String,
+        iconRes: Int,
         onClick: () -> Unit
     ): com.google.android.material.button.MaterialButton =
-        Ui.smallButton(this, text).apply {
+        Ui.smallButton(this, text, iconRes = iconRes).apply {
             textSize = 16f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this@MirrorActivity, 48)
@@ -159,7 +150,7 @@ class MirrorActivity : AppCompatActivity() {
                 val message = when (code) {
                     401 -> "Wrong password for this server."
                     409 -> "Host is not sharing their screen yet. Ask them to tap " +
-                        "\"Start screen sharing\" on the Create Server screen, then tap 🔄."
+                        "\"Start screen sharing\" on the Create Server screen, then tap Reconnect."
                     else -> "Server returned HTTP $code"
                 }
                 runOnUiThread { statusLabel.text = message }
@@ -179,7 +170,7 @@ class MirrorActivity : AppCompatActivity() {
         } catch (e: Exception) {
             if (streaming) {
                 runOnUiThread {
-                    statusLabel.text = "Stream stopped (${e.message}). Tap 🔄 to reconnect."
+                    statusLabel.text = "Stream stopped (${e.message}). Tap Reconnect."
                 }
             }
         }

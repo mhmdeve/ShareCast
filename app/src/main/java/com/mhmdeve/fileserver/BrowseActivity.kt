@@ -41,64 +41,69 @@ class BrowseActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.BG)
-            setPadding(Ui.dp(this@BrowseActivity, 16), Ui.dp(this@BrowseActivity, 20),
-                Ui.dp(this@BrowseActivity, 16), Ui.dp(this@BrowseActivity, 12))
         }
+        Ui.applyInsets(root)
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val toolbar = Ui.toolbar(this, serverName) {
+            onBackPressedDispatcher.onBackPressed()
         }
-        header.addView(TextView(this).apply {
-            text = "←"
-            textSize = 24f
-            setTextColor(Ui.TEXT)
-            setPadding(0, 0, Ui.dp(this@BrowseActivity, 14), 0)
-            setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        })
-        header.addView(Ui.title(this, "📡 $serverName", 22f).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        header.addView(TextView(this).apply {
-            text = "🪞"
-            textSize = 20f
-            setPadding(Ui.dp(this@BrowseActivity, 10), Ui.dp(this@BrowseActivity, 6),
-                Ui.dp(this@BrowseActivity, 4), Ui.dp(this@BrowseActivity, 6))
-            setOnClickListener {
-                startActivity(
-                    Intent(this@BrowseActivity, MirrorActivity::class.java)
-                        .putExtra(MirrorActivity.EXTRA_BASE, base)
-                        .putExtra(MirrorActivity.EXTRA_PASSWORD, password)
-                        .putExtra(MirrorActivity.EXTRA_NAME, serverName)
-                )
+        toolbar.menu.add(0, 1, 0, "Mirror screen")
+            .setIcon(R.drawable.ic_screen_share)
+            .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+        toolbar.menu.add(0, 2, 0, "Refresh")
+            .setIcon(R.drawable.ic_refresh)
+            .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+        toolbar.menu.findItem(1).icon?.setTint(Ui.TEXT)
+        toolbar.menu.findItem(2).icon?.setTint(Ui.TEXT)
+        toolbar.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> {
+                    startActivity(
+                        Intent(this, MirrorActivity::class.java)
+                            .putExtra(MirrorActivity.EXTRA_BASE, base)
+                            .putExtra(MirrorActivity.EXTRA_PASSWORD, password)
+                            .putExtra(MirrorActivity.EXTRA_NAME, serverName)
+                    )
+                    true
+                }
+                2 -> {
+                    load(currentPath)
+                    true
+                }
+                else -> false
             }
-        })
-        header.addView(TextView(this).apply {
-            text = "🔄"
-            textSize = 20f
-            setPadding(Ui.dp(this@BrowseActivity, 10), Ui.dp(this@BrowseActivity, 6),
-                Ui.dp(this@BrowseActivity, 4), Ui.dp(this@BrowseActivity, 6))
-            setOnClickListener { load(currentPath) }
-        })
-        root.addView(header)
+        }
+        root.addView(toolbar)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                Ui.dp(this@BrowseActivity, 16), 0,
+                Ui.dp(this@BrowseActivity, 16), Ui.dp(this@BrowseActivity, 12)
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        }
+        root.addView(content)
 
         pathLabel = TextView(this).apply {
             textSize = 14f
             setTextColor(Ui.MUTED)
             setPadding(0, Ui.dp(this@BrowseActivity, 4), 0, Ui.dp(this@BrowseActivity, 10))
         }
-        root.addView(pathLabel)
+        content.addView(pathLabel)
 
-        val search = Ui.input(this, "🔍 Filter this folder…")
+        val search = Ui.input(this, "Filter this folder")
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) = applyFilter(s?.toString() ?: "")
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
-        root.addView(search)
+        content.addView(search)
 
         statusLabel = Ui.status(this, "Loading…")
-        root.addView(statusLabel)
+        content.addView(statusLabel)
 
         adapter = FileAdapter()
         listView = ListView(this).apply {
@@ -121,7 +126,7 @@ class BrowseActivity : AppCompatActivity() {
                 }
             }
         }
-        root.addView(listView)
+        content.addView(listView)
 
         setContentView(root)
 
@@ -152,7 +157,7 @@ class BrowseActivity : AppCompatActivity() {
                     statusLabel.text = when {
                         files.isEmpty() -> "This folder is empty."
                         else -> "${files.count { it.isDir }} folders · ${files.count { !it.isDir }} files" +
-                            "  —  tap a video to play, ⬇ to download"
+                            "  —  tap a video to play"
                     }
                 }
             } catch (e: Exception) {
@@ -194,13 +199,13 @@ class BrowseActivity : AppCompatActivity() {
 
     private fun showFileOptions(file: RemoteFile) {
         val options = mutableListOf<String>()
-        if (Util.isVideo(file.name) || Util.isAudio(file.name)) options.add("▶ Play")
-        options.add("⬇ Download (${Util.formatSize(file.size)})")
+        if (Util.isVideo(file.name) || Util.isAudio(file.name)) options.add("Play")
+        options.add("Download (${Util.formatSize(file.size)})")
         AlertDialog.Builder(this)
             .setTitle(file.name)
             .setItems(options.toTypedArray()) { _, which ->
                 val choice = options[which]
-                if (choice.startsWith("▶")) play(file)
+                if (choice == "Play") play(file)
                 else ApiClient.download(this, base, password, file)
             }
             .show()
@@ -232,11 +237,7 @@ class BrowseActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             }
-            row.addView(TextView(this@BrowseActivity).apply {
-                text = Util.iconFor(file)
-                textSize = 26f
-                setPadding(0, 0, Ui.dp(this@BrowseActivity, 12), 0)
-            })
+            row.addView(Ui.iconBadge(this@BrowseActivity, Util.iconResFor(file)))
             val texts = LinearLayout(this@BrowseActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -255,25 +256,20 @@ class BrowseActivity : AppCompatActivity() {
             })
             row.addView(texts)
             if (!file.isDir) {
-                row.addView(TextView(this@BrowseActivity).apply {
-                    text = "⬇"
-                    textSize = 22f
-                    setTextColor(Ui.ACCENT)
-                    setPadding(
-                        Ui.dp(this@BrowseActivity, 12), Ui.dp(this@BrowseActivity, 8),
-                        Ui.dp(this@BrowseActivity, 12), Ui.dp(this@BrowseActivity, 8)
+                row.addView(Ui.icon(this@BrowseActivity, R.drawable.ic_download, Ui.ACCENT).apply {
+                    val pad = Ui.dp(this@BrowseActivity, 10)
+                    setPadding(pad, pad, pad, pad)
+                    layoutParams = LinearLayout.LayoutParams(
+                        Ui.dp(this@BrowseActivity, 44), Ui.dp(this@BrowseActivity, 44)
                     )
                     setOnClickListener {
                         ApiClient.download(this@BrowseActivity, base, password, file)
                     }
                 })
             } else {
-                row.addView(TextView(this@BrowseActivity).apply {
-                    text = "›"
-                    textSize = 24f
-                    setTextColor(Ui.MUTED)
-                    setPadding(Ui.dp(this@BrowseActivity, 12), 0, Ui.dp(this@BrowseActivity, 12), 0)
-                })
+                row.addView(
+                    Ui.icon(this@BrowseActivity, R.drawable.ic_chevron_right, Ui.MUTED)
+                )
             }
             return row
         }

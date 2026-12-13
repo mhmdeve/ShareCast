@@ -55,9 +55,7 @@ class JoinActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = Util.prefs(this)
-        val (scroll, root) = Ui.screen(this)
-
-        root.addView(Ui.title(this, "📥 Join Server", 26f))
+        val (scroll, root) = Ui.scaffold(this, "Join Server") { finish() }
         root.addView(Ui.subtitle(this, "Servers on this Wi-Fi appear below, or type an address."))
 
         val card = Ui.card(this)
@@ -81,7 +79,7 @@ class JoinActivity : AppCompatActivity() {
             }
         }
         card.addView(discoveredList)
-        card.addView(Ui.smallButton(this, "🔄 Search again").apply {
+        card.addView(Ui.smallButton(this, "Search again", iconRes = R.drawable.ic_refresh).apply {
             setOnClickListener { startDiscovery() }
         })
         root.addView(card)
@@ -94,7 +92,7 @@ class JoinActivity : AppCompatActivity() {
         manual.addView(Ui.label(this, "PASSWORD (IF THE SERVER SET ONE)"))
         passwordInput = Ui.input(this, "Leave empty if no password", password = true)
         manual.addView(passwordInput)
-        manual.addView(Ui.button(this, "Connect").apply {
+        manual.addView(Ui.button(this, "Connect", iconRes = R.drawable.ic_login).apply {
             setOnClickListener {
                 val base = ApiClient.normalizeBase(addressInput.text.toString())
                 if (base.isEmpty()) {
@@ -274,8 +272,8 @@ class JoinActivity : AppCompatActivity() {
             statusLabel.text = "Searching for servers on this Wi-Fi…"
         } else {
             discovered.forEach { server ->
-                val lock = if (server.passwordRequired) " 🔒" else ""
-                discoveredAdapter.add("📡 ${server.name}$lock\n${server.host}:${server.port}")
+                val lock = if (server.passwordRequired) "  ·  password required" else ""
+                discoveredAdapter.add("${server.name}$lock\n${server.host}:${server.port}")
             }
             statusLabel.text = "Tap a server to connect."
         }

@@ -13,7 +13,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -43,6 +47,96 @@ object Ui {
         GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(ctx, radiusDp).toFloat()
+        }
+
+    /** Pads [view] by the system bars so content never sits under the status bar. */
+    fun applyInsets(view: View) {
+        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(v.paddingLeft, bars.top, v.paddingRight, bars.bottom)
+            insets
+        }
+    }
+
+    /** Material top app bar. Pass [onBack] to show the back arrow. */
+    fun toolbar(
+        ctx: Context,
+        title: String,
+        onBack: (() -> Unit)? = null
+    ): MaterialToolbar = MaterialToolbar(ctx).apply {
+        this.title = title
+        setTitleTextColor(TEXT)
+        setBackgroundColor(BG)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        if (onBack != null) {
+            setNavigationIcon(R.drawable.ic_arrow_back)
+            navigationIcon?.setTint(TEXT)
+            setNavigationContentDescription("Back")
+            setNavigationOnClickListener { onBack() }
+        }
+    }
+
+    /**
+     * Screen scaffold: toolbar on top, scrolling content below, system-bar
+     * insets applied. Returns (outer root to setContentView, content column).
+     */
+    fun scaffold(
+        ctx: Context,
+        title: String,
+        onBack: (() -> Unit)? = null
+    ): Pair<LinearLayout, LinearLayout> {
+        val content = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 20), dp(ctx, 8), dp(ctx, 20), dp(ctx, 24))
+        }
+        val scroll = ScrollView(ctx).apply {
+            isFillViewport = true
+            addView(
+                content,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        }
+        val outer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            addView(toolbar(ctx, title, onBack))
+            addView(scroll)
+        }
+        applyInsets(outer)
+        return outer to content
+    }
+
+    fun icon(ctx: Context, res: Int, tint: Int = ACCENT, sizeDp: Int = 24): ImageView =
+        ImageView(ctx).apply {
+            setImageResource(res)
+            imageTintList = ColorStateList.valueOf(tint)
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, sizeDp), dp(ctx, sizeDp))
+        }
+
+    /** Icon inside a soft circular container, for list rows and cards. */
+    fun iconBadge(ctx: Context, res: Int, tint: Int = ACCENT): LinearLayout =
+        LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(CARD2)
+            }
+            val pad = dp(ctx, 10)
+            setPadding(pad, pad, pad, pad)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = dp(ctx, 14) }
+            addView(icon(ctx, res, tint, 24))
         }
 
     fun screen(ctx: Context): Pair<ScrollView, LinearLayout> {
@@ -127,7 +221,7 @@ object Ui {
 
     fun card(ctx: Context): CardLayout = CardLayout(ctx)
 
-    fun button(ctx: Context, text: String, color: Int = ACCENT_DARK): MaterialButton =
+    fun button(ctx: Context, text: String, color: Int = ACCENT_DARK, iconRes: Int = 0): MaterialButton =
         MaterialButton(ctx).apply {
             this.text = text
             textSize = 16f
@@ -139,6 +233,11 @@ object Ui {
             backgroundTintList = ColorStateList.valueOf(color)
             setTextColor(Color.WHITE)
             rippleColor = ColorStateList.valueOf(Color.parseColor("#33FFFFFF"))
+            if (iconRes != 0) {
+                setIconResource(iconRes)
+                iconTint = ColorStateList.valueOf(Color.WHITE)
+                iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+            }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(ctx, 54)
@@ -146,7 +245,7 @@ object Ui {
         }
 
     /** Tonal/outlined secondary button. */
-    fun smallButton(ctx: Context, text: String, color: Int = CARD2): MaterialButton =
+    fun smallButton(ctx: Context, text: String, color: Int = CARD2, iconRes: Int = 0): MaterialButton =
         MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
             .apply {
                 this.text = text
@@ -159,6 +258,11 @@ object Ui {
                 strokeColor = ColorStateList.valueOf(OUTLINE)
                 strokeWidth = dp(ctx, 1)
                 setTextColor(TEXT)
+                if (iconRes != 0) {
+                    setIconResource(iconRes)
+                    iconTint = ColorStateList.valueOf(TEXT)
+                    iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                }
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     dp(ctx, 44)

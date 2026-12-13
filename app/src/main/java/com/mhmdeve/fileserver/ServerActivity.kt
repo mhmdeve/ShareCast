@@ -86,8 +86,7 @@ class ServerActivity : AppCompatActivity() {
         val prefs = Util.prefs(this)
         folderUri = prefs.getString("folderUri", null)?.let { Uri.parse(it) }
 
-        val (scroll, root) = Ui.screen(this)
-        root.addView(Ui.title(this, "🗄️ Create Server", 26f))
+        val (scroll, root) = Ui.scaffold(this, "Create Server") { finish() }
         root.addView(Ui.subtitle(this, "Pick a folder to share on this Wi-Fi network."))
 
         val card = Ui.card(this)
@@ -97,7 +96,7 @@ class ServerActivity : AppCompatActivity() {
             setTextColor(Ui.TEXT)
         }
         card.addView(folderLabel)
-        card.addView(Ui.button(this, "Choose folder", Ui.CARD2).apply {
+        card.addView(Ui.button(this, "Choose folder", Ui.CARD2, R.drawable.ic_folder).apply {
             setOnClickListener { pickFolder.launch(null) }
         })
 
@@ -136,7 +135,7 @@ class ServerActivity : AppCompatActivity() {
         portInput.setText(prefs.getInt("port", 8080).toString())
         card.addView(portInput)
 
-        toggleButton = Ui.button(this, "▶  Start Server", Ui.GREEN)
+        toggleButton = Ui.button(this, "Start Server", Ui.GREEN, R.drawable.ic_play)
         toggleButton.setOnClickListener { onToggle() }
         card.addView(toggleButton)
         root.addView(card)
@@ -161,10 +160,10 @@ class ServerActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             visibility = View.GONE
         }
-        addressRow.addView(Ui.smallButton(this, "Copy address").apply {
+        addressRow.addView(Ui.smallButton(this, "Copy address", iconRes = R.drawable.ic_copy).apply {
             setOnClickListener { copyAddress() }
         })
-        addressRow.addView(Ui.smallButton(this, "Share address").apply {
+        addressRow.addView(Ui.smallButton(this, "Share address", iconRes = R.drawable.ic_share).apply {
             setOnClickListener { shareAddress() }
         })
         root.addView(addressRow)
@@ -172,7 +171,7 @@ class ServerActivity : AppCompatActivity() {
         // ---- Screen mirroring & remote control card ----
         root.addView(Ui.spacer(this, 18))
         val mirrorCard = Ui.card(this)
-        mirrorCard.addView(Ui.title(this, "🪞 Screen mirroring & control", 19f))
+        mirrorCard.addView(Ui.title(this, "Screen mirroring & control", 19f))
         mirrorCard.addView(TextView(this).apply {
             text = "Let joined devices see this phone's screen and control it " +
                 "(tap, swipe, Back, Home). Screen sharing asks for Android's " +
@@ -182,7 +181,7 @@ class ServerActivity : AppCompatActivity() {
             setTextColor(Ui.MUTED)
             setPadding(0, Ui.dp(this@ServerActivity, 6), 0, 0)
         })
-        screenShareButton = Ui.button(this, "🪞  Start screen sharing", Ui.ACCENT_DARK)
+        screenShareButton = Ui.button(this, "Start screen sharing", Ui.ACCENT_DARK, R.drawable.ic_screen_share)
         screenShareButton.setOnClickListener { onToggleScreenShare() }
         mirrorCard.addView(screenShareButton)
 
@@ -210,7 +209,7 @@ class ServerActivity : AppCompatActivity() {
         controlRow.addView(allowControlSwitch)
         mirrorCard.addView(controlRow)
 
-        mirrorCard.addView(Ui.smallButton(this, "⚙️ Control permission (Accessibility)").apply {
+        mirrorCard.addView(Ui.smallButton(this, "Control permission (Accessibility)", iconRes = R.drawable.ic_tune).apply {
             setOnClickListener {
                 Toast.makeText(
                     this@ServerActivity,
@@ -273,9 +272,9 @@ class ServerActivity : AppCompatActivity() {
         if (!::screenShareButton.isInitialized) return
         val sharing = ScreenShareState.isSharing
         screenShareButton.text = if (sharing) {
-            "⏹  Stop screen sharing"
+            "Stop screen sharing"
         } else {
-            "🪞  Start screen sharing"
+            "Start screen sharing"
         }
         screenShareButton.backgroundTintList = ColorStateList.valueOf(
             if (sharing) Ui.RED else Ui.ACCENT_DARK
@@ -283,15 +282,15 @@ class ServerActivity : AppCompatActivity() {
         val controlOn = allowControlSwitch.isChecked
         val permissionOn = ControlAccessibilityService.isEnabled
         screenStatusLabel.text = buildString {
-            append(if (sharing) "● Screen is being shared" else "○ Screen not shared")
+            append(if (sharing) "Screen is being shared" else "Screen not shared")
             append("\n")
             append(
                 when {
                     controlOn && permissionOn ->
-                        "● Remote control ready"
+                        "Remote control ready"
                     controlOn && !permissionOn ->
-                        "○ Remote control allowed, but accessibility permission is OFF"
-                    else -> "○ Remote control off"
+                        "Remote control allowed, but accessibility permission is OFF"
+                    else -> "Remote control off"
                 }
             )
         }
@@ -308,7 +307,7 @@ class ServerActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 null
             }
-            "📁 ${name ?: uri.lastPathSegment ?: "Selected folder"}"
+            name ?: uri.lastPathSegment ?: "Selected folder"
         }
     }
 
@@ -372,11 +371,11 @@ class ServerActivity : AppCompatActivity() {
     private fun refreshState() {
         val state = ServerService.State
         if (state.isRunning) {
-            toggleButton.text = "⏹  Stop Server"
+            toggleButton.text = "Stop Server"
             toggleButton.backgroundTintList = ColorStateList.valueOf(Ui.RED)
             val ips = Util.localIpAddresses()
             val lines = StringBuilder()
-            lines.append("● Server is running")
+            lines.append("Server is running")
             if (state.passwordRequired) lines.append(" (password protected)")
             lines.append("\n\nOthers on this Wi-Fi can join at:")
             if (ips.isEmpty()) {
@@ -396,7 +395,7 @@ class ServerActivity : AppCompatActivity() {
                 addressRow.visibility = View.VISIBLE
             }
         } else {
-            toggleButton.text = "▶  Start Server"
+            toggleButton.text = "Start Server"
             toggleButton.backgroundTintList = ColorStateList.valueOf(Ui.GREEN)
             qrImage.visibility = View.GONE
             addressRow.visibility = View.GONE
