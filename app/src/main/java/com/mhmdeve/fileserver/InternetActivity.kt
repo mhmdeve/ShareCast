@@ -237,6 +237,24 @@ class InternetActivity : AppCompatActivity() {
         guestCard.addView(Ui.title(this, "Connect to another phone", 20f))
         guestCard.addView(Ui.label(this, "HOST ID (9 DIGITS)"))
         val idInput = Ui.input(this, "123 456 789", number = true)
+        // Auto-format as 123 456 789 while typing; spaces are cosmetic,
+        // connecting works with or without them.
+        var formattingId = false
+        idInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(editable: android.text.Editable?) {
+                if (formattingId || editable == null) return
+                val digits = editable.toString().filter { it.isDigit() }.take(9)
+                val formatted = digits.chunked(3).joinToString(" ")
+                if (formatted != editable.toString()) {
+                    formattingId = true
+                    idInput.setText(formatted)
+                    idInput.edit.setSelection(formatted.length)
+                    formattingId = false
+                }
+            }
+        })
         guestCard.addView(idInput)
         guestCard.addView(Ui.label(this, "PIN (4 DIGITS)"))
         val pinInput = Ui.input(this, "1234", number = true)
