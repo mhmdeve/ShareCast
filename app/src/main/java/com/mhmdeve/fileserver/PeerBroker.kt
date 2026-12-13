@@ -24,12 +24,17 @@ class PeerBroker(
 ) {
     private var socket: WebSocket? = null
     @Volatile private var closed = false
+    @Volatile private var heartbeatStarted = false
 
     fun connect() {
         val token = UUID.randomUUID().toString()
         val url = "wss://0.peerjs.com/peerjs?key=peerjs&id=$peerId&token=$token"
         val client = OkHttpClient.Builder()
-            .pingInterval(20, TimeUnit.SECONDS)
+            // No OkHttp pingInterval: the PeerJS broker does not answer
+            // WebSocket ping frames, so OkHttp killed the socket after
+            // 20s ("sent ping but didn't receive pong") and a waiting
+            // host silently went offline. App-level HEARTBEAT below
+            // keeps the registration alive instead.
             // The broker resolves to IPv6 first; on networks without an
             // IPv6 route the connection fails instead of falling back.
             // Prefer IPv4 addresses so it connects on those networks.
@@ -60,17 +65,31 @@ class PeerBroker(
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    if (!closed) onError("Could not reach the connection service: ${t.message}")
+                    if (!closed) {
+                        onError("Connection service interrupted — reconnecting…")
+                        scheduleReconnect()
+                    }
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    if (!closed) onError("Connection service closed the session")
+                    if (!closed) {
+                        onError("Connection service closed — reconnecting…")
+                        scheduleReconnect()
+                    }
                 }
             }
         )
     }
 
+    private fun scheduleReconnect() {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!closed) connect()
+        }, 3000)
+    }
+
     private fun startHeartbeat() {
+        if (heartbeatStarted) return
+        heartbeatStarted = true
         Thread {
             while (!closed) {
                 try {
