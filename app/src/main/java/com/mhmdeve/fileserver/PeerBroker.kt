@@ -30,6 +30,17 @@ class PeerBroker(
         val url = "wss://0.peerjs.com/peerjs?key=peerjs&id=$peerId&token=$token"
         val client = OkHttpClient.Builder()
             .pingInterval(20, TimeUnit.SECONDS)
+            // The broker resolves to IPv6 first; on networks without an
+            // IPv6 route the connection fails instead of falling back.
+            // Prefer IPv4 addresses so it connects on those networks.
+            .dns(object : okhttp3.Dns {
+                override fun lookup(hostname: String): List<java.net.InetAddress> {
+                    val all = okhttp3.Dns.SYSTEM.lookup(hostname)
+                    val ipv4 = all.filter { it is java.net.Inet4Address }
+                    return if (ipv4.isNotEmpty()) ipv4 else all
+                }
+            })
+            .connectTimeout(15, TimeUnit.SECONDS)
             .build()
         socket = client.newWebSocket(
             Request.Builder().url(url).build(),
