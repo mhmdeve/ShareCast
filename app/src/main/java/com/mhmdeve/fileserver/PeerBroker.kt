@@ -25,6 +25,8 @@ class PeerBroker(
     private var socket: WebSocket? = null
     @Volatile private var closed = false
     @Volatile private var heartbeatStarted = false
+    @Volatile private var openedOnce = false
+    @Volatile private var reconnectScheduled = false
 
     fun connect() {
         val token = UUID.randomUUID().toString()
@@ -55,10 +57,26 @@ class PeerBroker(
                     android.util.Log.d("ShareCastRTC", "broker recv ${json.optString("type")}")
                     when (json.optString("type")) {
                         "OPEN" -> {
+                            openedOnce = true
                             startHeartbeat()
                             onOpen()
                         }
-                        "ID-TAKEN" -> onError("ID-TAKEN")
+                        "ID-TAKEN" -> {
+                            if (openedOnce) {
+                                // We held this ID before a drop; the broker
+                                // still has our old registration. Retry the
+                                // SAME id instead of destroying the host's
+                                // persistent ID over a transient blip.
+                                android.util.Log.w(
+                                    "ShareCastRTC",
+                                    "ID-TAKEN after reconnect; retrying same ID"
+                                )
+                                try { socket?.close(1000, null) } catch (e: Exception) {}
+                                scheduleReconnect()
+                            } else {
+                                onError("ID-TAKEN")
+                            }
+                        }
                         "ERROR" -> onError(json.optString("payload", "Broker error"))
                         else -> onMessage(json)
                     }
@@ -87,7 +105,12 @@ class PeerBroker(
     }
 
     private fun scheduleReconnect() {
+        synchronized(this) {
+            if (reconnectScheduled) return
+            reconnectScheduled = true
+        }
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            synchronized(this) { reconnectScheduled = false }
             if (!closed) connect()
         }, 3000)
     }

@@ -110,6 +110,8 @@ class InternetActivity : AppCompatActivity() {
     // host state
     @Volatile private var mirrorWanted = false
     private val earlyCandidates = mutableListOf<Triple<String, String?, Int>>()
+    private var wrongPinAttempts = 0
+    private var pinPausedUntil = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -330,6 +332,8 @@ class InternetActivity : AppCompatActivity() {
         broker = PeerBroker(
             peerId = myId,
             onOpen = {
+                // Broker reconnect must not tear down a live session.
+                if (session?.isOpen == true) return@PeerBroker
                 val rtc = newSession()
                 answerReceived = false
                 synchronized(sentSignaling) { sentSignaling.clear() }
@@ -403,10 +407,28 @@ class InternetActivity : AppCompatActivity() {
         when (message.optString("type")) {
             "OFFER" -> {
                 if (!isHost) return
-                if (payload.optString("pin") != hostPin()) {
-                    setStatus("Someone tried to connect with a wrong PIN — refused.")
+                if (System.currentTimeMillis() < pinPausedUntil) {
+                    setStatus("Too many wrong PIN attempts — new connections paused for 5 minutes.")
                     return
                 }
+                if (payload.optString("pin") != hostPin()) {
+                    wrongPinAttempts++
+                    if (wrongPinAttempts >= 5) {
+                        pinPausedUntil = System.currentTimeMillis() + 5 * 60 * 1000
+                        wrongPinAttempts = 0
+                        setStatus(
+                            "5 wrong PIN attempts — new connections paused " +
+                                "for 5 minutes for safety."
+                        )
+                    } else {
+                        setStatus(
+                            "Someone tried to connect with a wrong PIN — refused " +
+                                "($wrongPinAttempts/5)."
+                        )
+                    }
+                    return
+                }
+                wrongPinAttempts = 0
                 remotePeerId = src
                 setStatus("Guest connecting… (offer received, PIN ok)")
                 val sdp = payload.optJSONObject("sdp")?.optString("sdp") ?: return
