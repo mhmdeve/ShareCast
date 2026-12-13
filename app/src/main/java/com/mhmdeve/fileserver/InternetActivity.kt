@@ -318,7 +318,7 @@ class InternetActivity : AppCompatActivity() {
                             .put("reliable", true)
                             .put("pin", pin)
                     )
-                    setStatus("Asking the host to accept…")
+                    setStatus("Asking the host to accept… (offer sent)")
                 }
                 // Timeout: wrong PIN, host offline, or strict NAT.
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -336,6 +336,10 @@ class InternetActivity : AppCompatActivity() {
     }
 
     private fun handleBrokerMessage(message: JSONObject) {
+        android.util.Log.d(
+            "ShareCastRTC",
+            "broker ${message.optString("type")} from ${message.optString("src")}"
+        )
         val src = message.optString("src")
         val payload = message.optJSONObject("payload") ?: JSONObject()
         when (message.optString("type")) {
@@ -346,7 +350,7 @@ class InternetActivity : AppCompatActivity() {
                     return
                 }
                 remotePeerId = src
-                setStatus("Guest connecting…")
+                setStatus("Guest connecting… (offer received, PIN ok)")
                 val sdp = payload.optJSONObject("sdp")?.optString("sdp") ?: return
                 newSession().acceptOfferSdp(sdp) { answer ->
                     broker?.send(
@@ -360,6 +364,7 @@ class InternetActivity : AppCompatActivity() {
             }
             "ANSWER" -> {
                 val sdp = payload.optJSONObject("sdp")?.optString("sdp") ?: return
+                setStatus("Host accepted — connecting directly…")
                 session?.acceptAnswerSdp(sdp)
             }
             "CANDIDATE" -> {

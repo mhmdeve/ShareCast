@@ -47,6 +47,7 @@ class PeerBroker(
             object : WebSocketListener() {
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val json = try { JSONObject(text) } catch (e: Exception) { return }
+                    android.util.Log.d("ShareCastRTC", "broker recv ${json.optString("type")}")
                     when (json.optString("type")) {
                         "OPEN" -> {
                             startHeartbeat()
@@ -87,6 +88,7 @@ class PeerBroker(
             .put("type", type)
             .put("dst", dst)
             .put("payload", payload)
+        android.util.Log.d("ShareCastRTC", "broker send $type to $dst")
         socket?.send(message.toString())
     }
 

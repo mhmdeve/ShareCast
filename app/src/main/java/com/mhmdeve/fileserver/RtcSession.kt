@@ -62,6 +62,7 @@ class RtcSession(
         val pc = f.createPeerConnection(config, object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+                android.util.Log.d("ShareCastRTC", "ICE state $state")
                 when (state) {
                     PeerConnection.IceConnectionState.CONNECTED,
                     PeerConnection.IceConnectionState.COMPLETED ->
@@ -83,7 +84,10 @@ class RtcSession(
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
                 if (state == PeerConnection.IceGatheringState.COMPLETE) deliverCode()
             }
-            override fun onIceCandidate(candidate: IceCandidate) { onIceCandidate?.invoke(candidate) }
+            override fun onIceCandidate(candidate: IceCandidate) {
+                android.util.Log.d("ShareCastRTC", "local candidate ${candidate.sdp.take(60)}")
+                onIceCandidate?.invoke(candidate)
+            }
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
             override fun onAddStream(stream: MediaStream) {}
             override fun onRemoveStream(stream: MediaStream) {}
