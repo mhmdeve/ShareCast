@@ -35,8 +35,28 @@ class ControlAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
-    private fun screenWidth(): Float = resources.displayMetrics.widthPixels.toFloat()
-    private fun screenHeight(): Float = resources.displayMetrics.heightPixels.toFloat()
+    /**
+     * Full display size in the current orientation — the same coordinate
+     * space MediaProjection captures (real metrics, including the
+     * navigation bar area). resources.displayMetrics can report the
+     * smaller app-usable size, which scaled every touch and made taps
+     * land offset from where the client touched, worse toward the bottom.
+     */
+    private fun displaySize(): Pair<Float, Float> {
+        val wm = getSystemService(android.content.Context.WINDOW_SERVICE)
+            as android.view.WindowManager
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val bounds = wm.currentWindowMetrics.bounds
+            return bounds.width().toFloat() to bounds.height().toFloat()
+        }
+        val metrics = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(metrics)
+        return metrics.widthPixels.toFloat() to metrics.heightPixels.toFloat()
+    }
+
+    private fun screenWidth(): Float = displaySize().first
+    private fun screenHeight(): Float = displaySize().second
 
     /** [x]/[y] are normalized 0..1 coordinates on the mirrored screen. */
     fun tap(x: Float, y: Float, longPress: Boolean = false): Boolean {

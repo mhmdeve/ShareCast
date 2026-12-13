@@ -223,19 +223,23 @@ class MirrorActivity : AppCompatActivity() {
     private var downY = 0f
     private var downAt = 0L
 
-    /** Maps a touch point to normalized 0..1 coords inside the shown image. */
+    /**
+     * Maps a touch point to normalized 0..1 coords inside the shown image,
+     * using the ImageView's own image matrix so the rect is exactly where
+     * Android drew the frame (letterboxing included).
+     */
     private fun normalized(event: MotionEvent): Pair<Float, Float>? {
-        if (bitmapWidth == 0 || bitmapHeight == 0) return null
-        val viewW = imageView.width.toFloat()
-        val viewH = imageView.height.toFloat()
-        if (viewW == 0f || viewH == 0f) return null
-        val scale = minOf(viewW / bitmapWidth, viewH / bitmapHeight)
-        val shownW = bitmapWidth * scale
-        val shownH = bitmapHeight * scale
-        val left = (viewW - shownW) / 2
-        val top = (viewH - shownH) / 2
-        val x = (event.x - left) / shownW
-        val y = (event.y - top) / shownH
+        val drawable = imageView.drawable ?: return null
+        val intrinsicW = drawable.intrinsicWidth.toFloat()
+        val intrinsicH = drawable.intrinsicHeight.toFloat()
+        if (intrinsicW <= 0 || intrinsicH <= 0) return null
+        val rect = android.graphics.RectF(0f, 0f, intrinsicW, intrinsicH)
+        imageView.imageMatrix.mapRect(rect)
+        // imageMatrix is relative to the view's padding box.
+        rect.offset(imageView.paddingLeft.toFloat(), imageView.paddingTop.toFloat())
+        if (rect.width() <= 0 || rect.height() <= 0) return null
+        val x = (event.x - rect.left) / rect.width()
+        val y = (event.y - rect.top) / rect.height()
         if (x < -0.02f || x > 1.02f || y < -0.02f || y > 1.02f) return null
         return x.coerceIn(0f, 1f) to y.coerceIn(0f, 1f)
     }
@@ -262,12 +266,16 @@ class MirrorActivity : AppCompatActivity() {
                                 .put("x", start.first.toDouble())
                                 .put("y", start.second.toDouble())
                         )
-                    moved < threshold ->
+                    moved < threshold -> {
+                        statusLabel.text = "Tap sent at " +
+                            "${(end.first * 100).toInt()}%, ${(end.second * 100).toInt()}% " +
+                            "of the host screen"
                         sendControl(
                             JSONObject().put("action", "tap")
                                 .put("x", end.first.toDouble())
                                 .put("y", end.second.toDouble())
                         )
+                    }
                     else ->
                         sendControl(
                             JSONObject().put("action", "swipe")
