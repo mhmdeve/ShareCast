@@ -58,6 +58,12 @@
             android:exported="false"
             android:label="Mirror Screen" />
 
+        <activity
+            android:name=".InternetActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false"
+            android:label="Share over Internet" />
+
         <service
             android:name=".ScreenShareService"
             android:exported="false"

@@ -74,6 +74,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
 
+    // WebRTC for internet mode (manual code exchange, no server)
+    implementation("io.getstream:stream-webrtc-android:1.3.8")
+
     // QR code for the server address
     implementation("com.google.zxing:core:3.5.3")
 }

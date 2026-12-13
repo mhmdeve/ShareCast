@@ -58,7 +58,24 @@ object Ui {
     fun applyInsets(view: View) {
         ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(v.paddingLeft, bars.top, v.paddingRight, bars.bottom)
+            // Target SDK 35 forces edge-to-edge: adjustResize no longer
+            // shrinks the window for the keyboard, so pad the bottom by
+            // the IME inset ourselves. Without this the keyboard covers
+            // the focused input and the user cannot see what they type.
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(
+                v.paddingLeft, bars.top, v.paddingRight,
+                maxOf(bars.bottom, ime.bottom)
+            )
+            // Keep the focused field visible above the keyboard.
+            v.findFocus()?.let { focused ->
+                focused.post {
+                    focused.requestRectangleOnScreen(
+                        android.graphics.Rect(0, 0, focused.width, focused.height),
+                        false
+                    )
+                }
+            }
             insets
         }
     }
@@ -99,7 +116,6 @@ object Ui {
             setPadding(dp(ctx, 20), dp(ctx, 8), dp(ctx, 20), dp(ctx, 24))
         }
         val scroll = ScrollView(ctx).apply {
-            isFillViewport = true
             isFillViewport = true
             addView(
                 content,

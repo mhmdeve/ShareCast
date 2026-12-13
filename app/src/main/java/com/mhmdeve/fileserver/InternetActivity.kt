@@ -1,0 +1,667 @@
+package com.mhmdeve.fileserver
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.documentfile.provider.DocumentFile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.OutputStream
+import java.util.concurrent.Executors
+import kotlin.math.abs
+
+/**
+ * Internet mode: WebRTC peer-to-peer with manual code exchange.
+ * No server, no account, no cost. Host shares the folder chosen in
+ * Create Server; guest can browse, download, mirror and (if the host
+ * allows it) control. The connection code IS the access key — anyone
+ * with it can connect, so share it privately and generate a fresh
+ * code per session.
+ */
+class InternetActivity : AppCompatActivity() {
+
+    private lateinit var statusLabel: TextView
+    private lateinit var content: LinearLayout
+    private var session: RtcSession? = null
+    private var isHost = false
+    private val executor = Executors.newCachedThreadPool()
+
+    // guest state
+    private var currentPath = ""
+    private var downloadStream: OutputStream? = null
+    private var downloadName = ""
+    private var downloadSize = 0L
+    private var downloaded = 0L
+    private var mirrorView: ImageView? = null
+    private var mirrorOn = false
+
+    // host state
+    @Volatile private var mirrorWanted = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val (scroll, root) = Ui.scaffold(this, "Share over Internet") { finish() }
+        root.addView(
+            Ui.subtitle(
+                this,
+                "Works anywhere, no account and no server. You exchange two " +
+                    "connection codes (copy/paste or any chat app), then the " +
+                    "phones connect directly and encrypted."
+            )
+        )
+        statusLabel = Ui.status(this, "")
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(content)
+        root.addView(statusLabel)
+        showRolePicker()
+        setContentView(scroll)
+    }
+
+    override fun onDestroy() {
+        mirrorWanted = false
+        session?.close()
+        super.onDestroy()
+    }
+
+    private fun setStatus(text: String) = runOnUiThread { statusLabel.text = text }
+
+    private fun newSession(): RtcSession {
+        session?.close()
+        return RtcSession(
+            this,
+            onState = { setStatus(it) },
+            onOpen = {
+                runOnUiThread {
+                    setStatus("Connected over the internet")
+                    if (isHost) showHostConnected() else showGuestFiles()
+                }
+            },
+            onText = { text -> handleText(text) },
+            onBinary = { bytes -> handleBinary(bytes) }
+        ).also { session = it }
+    }
+
+    // ------------------------------------------------------------ role UI
+
+    private fun showRolePicker() {
+        content.removeAllViews()
+        val hostCard = Ui.card(this)
+        hostCard.addView(Ui.title(this, "Host — share this phone", 20f))
+        hostCard.addView(TextView(this).apply {
+            text = "Share your chosen folder (and screen, if sharing is on) " +
+                "with someone anywhere. You send them a code, they send one back."
+            textSize = 15f; setTextColor(Ui.MUTED)
+            setPadding(0, Ui.dp(this@InternetActivity, 6), 0, 0)
+        })
+        hostCard.addView(Ui.button(this, "Create connection code").apply {
+            setOnClickListener { showHostFlow() }
+        })
+        content.addView(hostCard)
+
+        val guestCard = Ui.card(this)
+        guestCard.addView(Ui.title(this, "Join — connect to a host", 20f))
+        guestCard.addView(TextView(this).apply {
+            text = "Paste the code the host sent you, then send your reply " +
+                "code back to them."
+            textSize = 15f; setTextColor(Ui.MUTED)
+            setPadding(0, Ui.dp(this@InternetActivity, 6), 0, 0)
+        })
+        guestCard.addView(Ui.button(this, "I have a host code").apply {
+            setOnClickListener { showGuestFlow() }
+        })
+        content.addView(guestCard)
+    }
+
+    private fun codeBox(code: String): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(TextView(this).apply {
+            text = code
+            textSize = 12f
+            setTextColor(Ui.TEXT)
+            setTextIsSelectable(true)
+            background = Ui.rounded(Ui.CARD2, 16, this@InternetActivity)
+            setPadding(
+                Ui.dp(this@InternetActivity, 14), Ui.dp(this@InternetActivity, 12),
+                Ui.dp(this@InternetActivity, 14), Ui.dp(this@InternetActivity, 12)
+            )
+        })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(Ui.smallButton(this, "Copy code", iconRes = R.drawable.ic_copy).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { rightMargin = Ui.dp(this@InternetActivity, 10) }
+            setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("ShareCast code", code))
+                Toast.makeText(this@InternetActivity, "Code copied", Toast.LENGTH_SHORT).show()
+            }
+        })
+        row.addView(Ui.smallButton(this, "Share code", iconRes = R.drawable.ic_share).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                startActivity(
+                    Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, code)
+                        }, "Send connection code"
+                    )
+                )
+            }
+        })
+        box.addView(row)
+        return box
+    }
+
+    private fun showHostFlow() {
+        isHost = true
+        val folderUri = Util.prefs(this).getString("folderUri", null)
+        content.removeAllViews()
+        val card = Ui.card(this)
+        card.addView(Ui.label(this, "STEP 1 — SEND THIS CODE TO THE OTHER PERSON"))
+        val codeHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        codeHolder.addView(TextView(this).apply {
+            text = "Generating code…"; textSize = 15f; setTextColor(Ui.MUTED)
+        })
+        card.addView(codeHolder)
+        if (folderUri == null) {
+            card.addView(TextView(this).apply {
+                text = "No folder chosen yet. Pick one in Create Server first, " +
+                    "then come back — that folder is what you share."
+                textSize = 14f; setTextColor(Ui.AMBER)
+                setPadding(0, Ui.dp(this@InternetActivity, 8), 0, 0)
+            })
+        }
+        card.addView(Ui.label(this, "STEP 2 — PASTE THEIR REPLY CODE"))
+        val answerInput = Ui.input(this, "Paste reply code here")
+        card.addView(answerInput)
+        card.addView(Ui.button(this, "Connect").apply {
+            setOnClickListener {
+                try {
+                    session?.acceptAnswerCode(answerInput.text.toString())
+                    setStatus("Connecting…")
+                } catch (e: Exception) {
+                    setStatus(e.message ?: "Invalid code")
+                }
+            }
+        })
+        content.addView(card)
+        setStatus("Treat the code like a password: anyone with it can connect.")
+        newSession().createOfferCode { code ->
+            runOnUiThread {
+                codeHolder.removeAllViews()
+                codeHolder.addView(codeBox(code))
+            }
+        }
+    }
+
+    private fun showGuestFlow() {
+        isHost = false
+        content.removeAllViews()
+        val card = Ui.card(this)
+        card.addView(Ui.label(this, "STEP 1 — PASTE THE HOST'S CODE"))
+        val offerInput = Ui.input(this, "Paste host code here")
+        card.addView(offerInput)
+        val replyHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(Ui.button(this, "Create reply code").apply {
+            setOnClickListener {
+                try {
+                    replyHolder.removeAllViews()
+                    replyHolder.addView(Ui.label(this@InternetActivity, "STEP 2 — SEND THIS REPLY CODE BACK TO THE HOST"))
+                    replyHolder.addView(TextView(this@InternetActivity).apply {
+                        text = "Generating reply code…"; textSize = 15f; setTextColor(Ui.MUTED)
+                    })
+                    newSession().acceptOfferCode(offerInput.text.toString()) { code ->
+                        runOnUiThread {
+                            replyHolder.removeAllViews()
+                            replyHolder.addView(
+                                Ui.label(this@InternetActivity, "STEP 2 — SEND THIS REPLY CODE BACK TO THE HOST")
+                            )
+                            replyHolder.addView(codeBox(code))
+                            setStatus("Waiting for the host to enter your reply code…")
+                        }
+                    }
+                } catch (e: Exception) {
+                    setStatus(e.message ?: "Invalid code")
+                }
+            }
+        })
+        card.addView(replyHolder)
+        content.addView(card)
+    }
+
+    // ------------------------------------------------------------ connected UI
+
+    private fun showHostConnected() {
+        content.removeAllViews()
+        val card = Ui.card(this)
+        card.addView(Ui.title(this, "Guest connected", 20f))
+        card.addView(TextView(this).apply {
+            text = "They can browse and download from your shared folder" +
+                (if (ScreenShareState.isSharing) " and mirror your screen" else "") +
+                ". Remote control follows your Allow remote control setting. " +
+                "Leave this screen to end the session."
+            textSize = 15f; setTextColor(Ui.MUTED)
+            setPadding(0, Ui.dp(this@InternetActivity, 6), 0, 0)
+        })
+        content.addView(card)
+    }
+
+    private fun showGuestFiles() {
+        content.removeAllViews()
+        val mirrorCard = Ui.card(this)
+        mirrorCard.addView(Ui.label(this, "HOST SCREEN"))
+        val image = ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this@InternetActivity, 320)
+            )
+            background = Ui.rounded(Ui.CARD2, 20, this@InternetActivity)
+            visibility = View.GONE
+        }
+        mirrorView = image
+        attachMirrorTouch(image)
+        mirrorCard.addView(image)
+        mirrorCard.addView(Ui.button(this, "Mirror host screen", iconRes = R.drawable.ic_screen_share).apply {
+            setOnClickListener {
+                mirrorOn = !mirrorOn
+                image.visibility = if (mirrorOn) View.VISIBLE else View.GONE
+                text = if (mirrorOn) "Stop mirroring" else "Mirror host screen"
+                session?.sendText(JSONObject().put("type", "mirror").put("on", mirrorOn).toString())
+            }
+        })
+        val navRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf("Back" to "back", "Home" to "home", "Recents" to "recents").forEach { (label, action) ->
+            navRow.addView(Ui.smallButton(this, label).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { rightMargin = Ui.dp(this@InternetActivity, 8) }
+                setOnClickListener { sendControl(action, 0f, 0f) }
+            })
+        }
+        mirrorCard.addView(navRow)
+        content.addView(mirrorCard)
+
+        val filesCard = Ui.card(this)
+        filesCard.addView(Ui.label(this, "SHARED FILES"))
+        val listHolder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = "fileList"
+        }
+        filesCard.addView(listHolder)
+        content.addView(filesCard)
+        requestList("")
+    }
+
+    private fun requestList(path: String) {
+        currentPath = path
+        session?.sendText(JSONObject().put("type", "list").put("path", path).toString())
+    }
+
+    private fun renderFileList(entries: JSONArray) {
+        val holder = content.findViewWithTag<LinearLayout>("fileList") ?: return
+        holder.removeAllViews()
+        if (currentPath.isNotEmpty()) {
+            holder.addView(Ui.smallButton(this, "Up one folder", iconRes = R.drawable.ic_arrow_back).apply {
+                setOnClickListener {
+                    requestList(currentPath.substringBeforeLast('/', ""))
+                }
+            })
+        }
+        if (entries.length() == 0) {
+            holder.addView(TextView(this).apply {
+                text = "This folder is empty."
+                textSize = 15f; setTextColor(Ui.MUTED)
+            })
+        }
+        for (i in 0 until entries.length()) {
+            val entry = entries.getJSONObject(i)
+            val name = entry.optString("name")
+            val path = entry.optString("path")
+            val isDir = entry.optBoolean("isDir")
+            val size = entry.optLong("size", -1)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, Ui.dp(this@InternetActivity, 8), 0, Ui.dp(this@InternetActivity, 8))
+                isClickable = true
+                setOnClickListener {
+                    if (isDir) requestList(path)
+                    else session?.sendText(
+                        JSONObject().put("type", "download").put("path", path).toString()
+                    )
+                }
+            }
+            row.addView(
+                Ui.iconBadge(
+                    this,
+                    if (isDir) R.drawable.ic_folder else R.drawable.ic_description,
+                    tint = if (isDir) Ui.AMBER else Ui.ACCENT,
+                    container = Ui.CARD2
+                )
+            )
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            texts.addView(TextView(this).apply {
+                text = name; textSize = 16f; setTextColor(Ui.TEXT)
+            })
+            texts.addView(TextView(this).apply {
+                text = if (isDir) "Folder" else Util.formatSize(size) + "  ·  tap to download"
+                textSize = 13f; setTextColor(Ui.MUTED)
+            })
+            row.addView(texts)
+            holder.addView(row)
+        }
+    }
+
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+
+    private fun attachMirrorTouch(image: ImageView) {
+        image.setOnTouchListener { view, event ->
+            val drawable = image.drawable ?: return@setOnTouchListener true
+            val rect = android.graphics.RectF(
+                0f, 0f, drawable.intrinsicWidth.toFloat(), drawable.intrinsicHeight.toFloat()
+            )
+            image.imageMatrix.mapRect(rect)
+            fun normalized(x: Float, y: Float): Pair<Float, Float> =
+                ((x - rect.left) / rect.width()).coerceIn(0f, 1f) to
+                    ((y - rect.top) / rect.height()).coerceIn(0f, 1f)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x; downY = event.y
+                    downAt = System.currentTimeMillis()
+                }
+                MotionEvent.ACTION_UP -> {
+                    val start = normalized(downX, downY)
+                    val end = normalized(event.x, event.y)
+                    val moved = abs(event.x - downX) + abs(event.y - downY)
+                    when {
+                        moved < Ui.dp(this, 24) && System.currentTimeMillis() - downAt >= 450 ->
+                            sendControl("longpress", start.first, start.second)
+                        moved < Ui.dp(this, 24) ->
+                            sendControl("tap", end.first, end.second)
+                        else -> session?.sendText(
+                            JSONObject().put("type", "control").put("action", "swipe")
+                                .put("x", start.first.toDouble()).put("y", start.second.toDouble())
+                                .put("x2", end.first.toDouble()).put("y2", end.second.toDouble())
+                                .put("duration", 300).toString()
+                        )
+                    }
+                }
+            }
+            true
+        }
+    }
+
+    private fun sendControl(action: String, x: Float, y: Float) {
+        session?.sendText(
+            JSONObject().put("type", "control").put("action", action)
+                .put("x", x.toDouble()).put("y", y.toDouble()).toString()
+        )
+    }
+
+    // ------------------------------------------------------------ protocol
+
+    private fun handleText(text: String) {
+        val json = try { JSONObject(text) } catch (e: Exception) { return }
+        when (json.optString("type")) {
+            // guest side
+            "list" -> runOnUiThread { renderFileList(json.optJSONArray("entries") ?: JSONArray()) }
+            "file-start" -> {
+                downloadName = json.optString("name", "file")
+                downloadSize = json.optLong("size", 0)
+                downloaded = 0
+                downloadStream = openDownloadStream(downloadName)
+                setStatus("Downloading $downloadName…")
+            }
+            "file-end" -> {
+                try { downloadStream?.close() } catch (e: Exception) {}
+                downloadStream = null
+                setStatus("Saved $downloadName to Downloads/ShareCast")
+            }
+            "error" -> setStatus(json.optString("message", "Host error"))
+            // host side
+            "download" -> if (isHost) executor.execute { hostSendFile(json.optString("path")) }
+            "mirror" -> if (isHost) {
+                mirrorWanted = json.optBoolean("on")
+                if (mirrorWanted) executor.execute { hostSendFrames() }
+            }
+            "control" -> if (isHost) hostControl(json)
+            else -> if (isHost && json.optString("type") == "list") {
+                // handled below (same type name both directions)
+            }
+        }
+        if (isHost && json.optString("type") == "list") {
+            executor.execute { hostSendList(json.optString("path")) }
+        }
+    }
+
+    private fun handleBinary(bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        when (bytes[0].toInt()) {
+            1 -> { // mirror frame
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 1, bytes.size - 1)
+                if (bitmap != null) runOnUiThread { mirrorView?.setImageBitmap(bitmap) }
+            }
+            2 -> { // file chunk
+                try {
+                    downloadStream?.write(bytes, 1, bytes.size - 1)
+                    downloaded += bytes.size - 1
+                    if (downloadSize > 0) {
+                        setStatus(
+                            "Downloading $downloadName… " +
+                                "${downloaded * 100 / downloadSize}%"
+                        )
+                    }
+                } catch (e: Exception) {
+                    setStatus("Download failed: ${e.message}")
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ host serving
+
+    private fun hostRoot(): DocumentFile? {
+        val uri = Util.prefs(this).getString("folderUri", null)?.let { Uri.parse(it) }
+            ?: return null
+        return DocumentFile.fromTreeUri(this, uri)
+    }
+
+    private fun hostResolve(relPath: String): DocumentFile? {
+        var current = hostRoot() ?: return null
+        for (segment in relPath.split('/').filter { it.isNotEmpty() && it != "." }) {
+            if (segment == "..") return null
+            current = current.findFile(segment) ?: return null
+        }
+        return current
+    }
+
+    private fun hostSendList(relPath: String) {
+        val folder = hostResolve(relPath)
+        if (folder == null || !folder.isDirectory) {
+            session?.sendText(
+                JSONObject().put("type", "error")
+                    .put("message", "Folder not available on host").toString()
+            )
+            return
+        }
+        val entries = JSONArray()
+        folder.listFiles()
+            .sortedWith(
+                compareByDescending<DocumentFile> { it.isDirectory }
+                    .thenBy { (it.name ?: "").lowercase() }
+            )
+            .forEach { child ->
+                val name = child.name ?: return@forEach
+                entries.put(
+                    JSONObject()
+                        .put("name", name)
+                        .put("path", if (relPath.isEmpty()) name else "$relPath/$name")
+                        .put("isDir", child.isDirectory)
+                        .put("size", if (child.isDirectory) -1 else child.length())
+                )
+            }
+        session?.sendText(
+            JSONObject().put("type", "list").put("path", relPath)
+                .put("entries", entries).toString()
+        )
+    }
+
+    private fun hostSendFile(relPath: String) {
+        val doc = hostResolve(relPath)
+        if (doc == null || !doc.isFile) {
+            session?.sendText(
+                JSONObject().put("type", "error").put("message", "File not found").toString()
+            )
+            return
+        }
+        val name = doc.name ?: "file"
+        session?.sendText(
+            JSONObject().put("type", "file-start").put("name", name)
+                .put("size", doc.length()).toString()
+        )
+        try {
+            contentResolver.openInputStream(doc.uri)?.use { input ->
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    val chunk = ByteArray(read + 1)
+                    chunk[0] = 2
+                    System.arraycopy(buffer, 0, chunk, 1, read)
+                    // Simple flow control: don't let the channel buffer
+                    // grow unbounded on slow links.
+                    while ((session?.bufferedAmount ?: 0) > 4 * 1024 * 1024) {
+                        Thread.sleep(50)
+                    }
+                    if (session?.sendBinary(chunk) != true) break
+                }
+            }
+        } catch (e: Exception) {
+            // guest sees a short file; status on host only
+            setStatus("File send interrupted: ${e.message}")
+        }
+        session?.sendText(JSONObject().put("type", "file-end").toString())
+    }
+
+    private fun hostSendFrames() {
+        if (!ScreenShareState.isSharing) {
+            session?.sendText(
+                JSONObject().put("type", "error")
+                    .put(
+                        "message",
+                        "Host is not sharing their screen. Ask them to start " +
+                            "screen sharing in Create Server."
+                    ).toString()
+            )
+            return
+        }
+        var lastSeq = -1L
+        while (mirrorWanted && session?.isOpen == true) {
+            val seq = ScreenShareState.frameSeq
+            val jpeg = ScreenShareState.latestJpeg
+            if (jpeg != null && seq != lastSeq && (session?.bufferedAmount ?: 0) < 1024 * 1024) {
+                lastSeq = seq
+                val frame = ByteArray(jpeg.size + 1)
+                frame[0] = 1
+                System.arraycopy(jpeg, 0, frame, 1, jpeg.size)
+                session?.sendBinary(frame)
+            }
+            Thread.sleep(120)
+        }
+    }
+
+    private fun hostControl(json: JSONObject) {
+        val allowed = Util.prefs(this).getBoolean("allowControl", false)
+        val service = ControlAccessibilityService.instance
+        if (!allowed || service == null) {
+            session?.sendText(
+                JSONObject().put("type", "error")
+                    .put(
+                        "message",
+                        if (!allowed) "Host has remote control turned off."
+                        else "Host has not enabled the ShareCast control accessibility service."
+                    ).toString()
+            )
+            return
+        }
+        val x = json.optDouble("x", 0.0).toFloat()
+        val y = json.optDouble("y", 0.0).toFloat()
+        when (json.optString("action")) {
+            "tap" -> service.tap(x, y)
+            "longpress" -> service.tap(x, y, longPress = true)
+            "swipe" -> service.swipe(
+                x, y,
+                json.optDouble("x2", 0.0).toFloat(),
+                json.optDouble("y2", 0.0).toFloat(),
+                json.optLong("duration", 300)
+            )
+            "back", "home", "recents" -> service.global(json.optString("action"))
+        }
+    }
+
+    // ------------------------------------------------------------ guest download
+
+    private fun openDownloadStream(name: String): OutputStream? {
+        return try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.RELATIVE_PATH, "Download/ShareCast")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return null
+                val stream = contentResolver.openOutputStream(uri)
+                // Mark complete when the stream closes via a wrapper.
+                object : OutputStream() {
+                    override fun write(b: Int) { stream?.write(b) }
+                    override fun write(b: ByteArray, off: Int, len: Int) {
+                        stream?.write(b, off, len)
+                    }
+                    override fun close() {
+                        stream?.close()
+                        val done = ContentValues().apply {
+                            put(MediaStore.Downloads.IS_PENDING, 0)
+                        }
+                        contentResolver.update(uri, done, null, null)
+                    }
+                }
+            } else {
+                val dir = java.io.File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "ShareCast"
+                )
+                dir.mkdirs()
+                java.io.FileOutputStream(java.io.File(dir, name))
+            }
+        } catch (e: Exception) {
+            setStatus("Could not save download: ${e.message}")
+            null
+        }
+    }
+}

@@ -104,6 +104,14 @@ class MainActivity : AppCompatActivity() {
             buttonText = "Find a server"
         ) { startActivity(Intent(this, JoinActivity::class.java)) })
 
+        root.addView(modeCard(
+            iconRes = R.drawable.ic_share,
+            heading = "Share over Internet",
+            body = "Not on the same Wi-Fi? Connect directly over the internet " +
+                "by exchanging two connection codes. No account, no server, free.",
+            buttonText = "Open internet mode"
+        ) { startActivity(Intent(this, InternetActivity::class.java)) })
+
         root.addView(Ui.spacer(this, 10))
         root.addView(TextView(this).apply {
             text = "Both phones must be on the same Wi-Fi network " +
