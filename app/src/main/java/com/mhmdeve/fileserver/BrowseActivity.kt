@@ -225,8 +225,8 @@ class BrowseActivity : AppCompatActivity() {
                     android.content.res.ColorStateList.valueOf(
                         android.graphics.Color.parseColor("#2238BDF8")
                     ),
-                    Ui.rounded(Ui.CARD, 16, this@BrowseActivity),
-                    Ui.rounded(Ui.CARD, 16, this@BrowseActivity)
+                    Ui.rounded(Ui.CARD, 24, this@BrowseActivity),
+                    Ui.rounded(Ui.CARD, 24, this@BrowseActivity)
                 )
                 setPadding(
                     Ui.dp(this@BrowseActivity, 14), Ui.dp(this@BrowseActivity, 12),
@@ -237,7 +237,20 @@ class BrowseActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             }
-            row.addView(Ui.iconBadge(this@BrowseActivity, Util.iconResFor(file)))
+            row.addView(
+                Ui.iconBadge(
+                    this@BrowseActivity,
+                    Util.iconResFor(file),
+                    tint = when {
+                        file.isDir -> Ui.AMBER
+                        Util.isVideo(file.name) -> Ui.VIOLET
+                        Util.isAudio(file.name) -> Ui.TEAL
+                        Util.isImage(file.name) -> Ui.ACCENT
+                        else -> Ui.MUTED
+                    },
+                    container = Ui.CARD2
+                )
+            )
             val texts = LinearLayout(this@BrowseActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)

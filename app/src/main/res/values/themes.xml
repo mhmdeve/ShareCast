@@ -1,18 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ShareCast" parent="Theme.Material3.Dark.NoActionBar">
+    <!-- Material 3 Expressive: vibrant color, large shapes, emphasized type -->
+    <style name="Theme.ShareCast" parent="Theme.Material3Expressive.Dark.NoActionBar">
         <item name="colorPrimary">#38BDF8</item>
         <item name="colorOnPrimary">#082F49</item>
         <item name="colorPrimaryContainer">#075985</item>
         <item name="colorOnPrimaryContainer">#E0F2FE</item>
         <item name="colorSecondary">#7DD3FC</item>
-        <item name="colorSurface">#0F172A</item>
+        <item name="colorOnSecondary">#0C4A6E</item>
+        <item name="colorSecondaryContainer">#164E63</item>
+        <item name="colorOnSecondaryContainer">#CFFAFE</item>
+        <item name="colorTertiary">#5EEAD4</item>
+        <item name="colorOnTertiary">#042F2E</item>
+        <item name="colorTertiaryContainer">#115E59</item>
+        <item name="colorOnTertiaryContainer">#CCFBF1</item>
+        <item name="colorSurface">#0B1220</item>
         <item name="colorOnSurface">#F1F5F9</item>
         <item name="colorSurfaceVariant">#1E293B</item>
-        <item name="colorOnSurfaceVariant">#94A3B8</item>
-        <item name="colorOutline">#334155</item>
-        <item name="android:windowBackground">#0F172A</item>
-        <item name="android:statusBarColor">#0F172A</item>
-        <item name="android:navigationBarColor">#0F172A</item>
+        <item name="colorOnSurfaceVariant">#A8B8CC</item>
+        <item name="colorSurfaceContainerLow">#111C2E</item>
+        <item name="colorSurfaceContainer">#16233A</item>
+        <item name="colorSurfaceContainerHigh">#1E2E49</item>
+        <item name="colorSurfaceContainerHighest">#273A5C</item>
+        <item name="colorOutline">#3D5578</item>
+        <item name="colorOutlineVariant">#273449</item>
+        <item name="android:windowBackground">#0B1220</item>
+        <item name="android:statusBarColor">#0B1220</item>
+        <item name="android:navigationBarColor">#0B1220</item>
+        <item name="shapeAppearanceSmallComponent">@style/Shape.ShareCast.Small</item>
+        <item name="shapeAppearanceMediumComponent">@style/Shape.ShareCast.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/Shape.ShareCast.Large</item>
+    </style>
+
+    <style name="Shape.ShareCast.Small" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
+    </style>
+    <style name="Shape.ShareCast.Medium" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+    <style name="Shape.ShareCast.Large" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">32dp</item>
     </style>
 </resources>

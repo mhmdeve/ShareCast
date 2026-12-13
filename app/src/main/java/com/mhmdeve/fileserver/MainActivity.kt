@@ -15,26 +15,68 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val (scroll, root) = Ui.scaffold(this, "ShareCast")
 
-        root.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher_foreground)
-            background = Ui.rounded(Ui.ACCENT_DARK, 24, this@MainActivity)
-            layoutParams = LinearLayout.LayoutParams(
-                Ui.dp(this@MainActivity, 84), Ui.dp(this@MainActivity, 84)
-            ).apply { bottomMargin = Ui.dp(this@MainActivity, 16) }
-        })
-        root.addView(Ui.title(this, "ShareCast", 34f))
-        root.addView(
-            Ui.subtitle(
-                this,
-                "Share files, stream videos and mirror & control screens " +
-                    "between phones on the same Wi-Fi. No internet, no cables."
+        // Expressive hero: gradient surface, display type, feature chips.
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    android.graphics.Color.parseColor("#075985"),
+                    android.graphics.Color.parseColor("#0F766E"),
+                    android.graphics.Color.parseColor("#16233A")
+                )
+            ).apply { cornerRadius = Ui.dp(this@MainActivity, 32).toFloat() }
+            setPadding(
+                Ui.dp(this@MainActivity, 24), Ui.dp(this@MainActivity, 24),
+                Ui.dp(this@MainActivity, 24), Ui.dp(this@MainActivity, 24)
             )
-        )
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = Ui.dp(this@MainActivity, 16) }
+        }
+        hero.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+            layoutParams = LinearLayout.LayoutParams(
+                Ui.dp(this@MainActivity, 72), Ui.dp(this@MainActivity, 72)
+            )
+        })
+        hero.addView(Ui.title(this, "Share. Stream.\nMirror.", 36f).apply {
+            setPadding(0, Ui.dp(this@MainActivity, 12), 0, 0)
+            setLineSpacing(0f, 1.05f)
+        })
+        hero.addView(TextView(this).apply {
+            text = "Files, videos and full screen control between phones " +
+                "on the same Wi-Fi. No internet, no cables."
+            textSize = 15f
+            setTextColor(android.graphics.Color.parseColor("#E0F2FE"))
+            setLineSpacing(0f, 1.3f)
+            setPadding(0, Ui.dp(this@MainActivity, 8), 0, Ui.dp(this@MainActivity, 16))
+        })
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        chips.addView(Ui.chip(this, "Files"))
+        chips.addView(Ui.chip(this, "Video"))
+        chips.addView(Ui.chip(this, "Mirror"))
+        chips.addView(Ui.chip(this, "Control"))
+        hero.addView(chips)
+        root.addView(hero)
 
         serverBanner = TextView(this).apply {
-            textSize = 15f
-            setTextColor(Ui.GREEN)
-            setPadding(0, 0, 0, Ui.dp(this@MainActivity, 14))
+            textSize = 14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(android.graphics.Color.parseColor("#BBF7D0"))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#14532D"))
+                cornerRadius = Ui.dp(this@MainActivity, 999).toFloat()
+            }
+            setPadding(
+                Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 10),
+                Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 10)
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = Ui.dp(this@MainActivity, 14) }
             visibility = android.view.View.GONE
         }
         root.addView(serverBanner)

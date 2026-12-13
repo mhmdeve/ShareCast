@@ -30,16 +30,21 @@ import com.google.android.material.textfield.TextInputLayout
  * on a dark slate + sky palette.
  */
 object Ui {
-    val BG = Color.parseColor("#0F172A")
-    val CARD = Color.parseColor("#1E293B")
-    val CARD2 = Color.parseColor("#273449")
+    val BG = Color.parseColor("#0B1220")
+    val CARD = Color.parseColor("#16233A")
+    val CARD2 = Color.parseColor("#1E2E49")
     val TEXT = Color.parseColor("#F1F5F9")
-    val MUTED = Color.parseColor("#94A3B8")
+    val MUTED = Color.parseColor("#A8B8CC")
     val ACCENT = Color.parseColor("#38BDF8")
     val ACCENT_DARK = Color.parseColor("#0284C7")
     val GREEN = Color.parseColor("#22C55E")
+    val TEAL = Color.parseColor("#5EEAD4")
+    val VIOLET = Color.parseColor("#C4B5FD")
+    val AMBER = Color.parseColor("#FCD34D")
+    val PRIMARY_CONTAINER = Color.parseColor("#075985")
+    val TERTIARY_CONTAINER = Color.parseColor("#115E59")
     val RED = Color.parseColor("#EF4444")
-    val OUTLINE = Color.parseColor("#334155")
+    val OUTLINE = Color.parseColor("#273A5C")
 
     fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
 
@@ -66,6 +71,7 @@ object Ui {
     ): MaterialToolbar = MaterialToolbar(ctx).apply {
         this.title = title
         setTitleTextColor(TEXT)
+        setTitleTextAppearance(ctx, com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall)
         setBackgroundColor(BG)
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -123,14 +129,19 @@ object Ui {
         }
 
     /** Icon inside a soft circular container, for list rows and cards. */
-    fun iconBadge(ctx: Context, res: Int, tint: Int = ACCENT): LinearLayout =
+    fun iconBadge(
+        ctx: Context,
+        res: Int,
+        tint: Int = ACCENT,
+        container: Int = PRIMARY_CONTAINER
+    ): LinearLayout =
         LinearLayout(ctx).apply {
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(CARD2)
+                setColor(container)
+                cornerRadius = dp(ctx, 16).toFloat()
             }
-            val pad = dp(ctx, 10)
+            val pad = dp(ctx, 12)
             setPadding(pad, pad, pad, pad)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -188,11 +199,11 @@ object Ui {
     class CardLayout(ctx: Context) : MaterialCardView(ctx) {
         private val inner = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 18), dp(ctx, 18), dp(ctx, 18), dp(ctx, 18))
+            setPadding(dp(ctx, 22), dp(ctx, 22), dp(ctx, 22), dp(ctx, 22))
         }
 
         init {
-            radius = dp(ctx, 20).toFloat()
+            radius = dp(ctx, 28).toFloat()
             cardElevation = 0f
             strokeWidth = dp(ctx, 1)
             strokeColor = OUTLINE
@@ -227,7 +238,7 @@ object Ui {
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             isAllCaps = false
-            cornerRadius = dp(ctx, 14)
+            cornerRadius = dp(ctx, 28)
             insetTop = 0
             insetBottom = 0
             backgroundTintList = ColorStateList.valueOf(color)
@@ -240,7 +251,7 @@ object Ui {
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(ctx, 54)
+                dp(ctx, 56)
             ).apply { topMargin = dp(ctx, 14) }
         }
 
@@ -251,7 +262,7 @@ object Ui {
                 this.text = text
                 textSize = 14f
                 isAllCaps = false
-                cornerRadius = dp(ctx, 12)
+                cornerRadius = dp(ctx, 22)
                 insetTop = 0
                 insetBottom = 0
                 backgroundTintList = ColorStateList.valueOf(color)
@@ -306,8 +317,8 @@ object Ui {
     ): InputField = InputField(ctx).apply {
         boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
         setBoxCornerRadii(
-            dp(ctx, 14).toFloat(), dp(ctx, 14).toFloat(),
-            dp(ctx, 14).toFloat(), dp(ctx, 14).toFloat()
+            dp(ctx, 20).toFloat(), dp(ctx, 20).toFloat(),
+            dp(ctx, 20).toFloat(), dp(ctx, 20).toFloat()
         )
         boxStrokeColor = OUTLINE
         hintTextColor = ColorStateList.valueOf(MUTED)
@@ -349,6 +360,23 @@ object Ui {
         gravity = Gravity.START
         setLineSpacing(0f, 1.3f)
         setPadding(0, dp(ctx, 12), 0, 0)
+    }
+
+    /** Tonal pill chip, M3 Expressive style. */
+    fun chip(ctx: Context, text: String): TextView = TextView(ctx).apply {
+        this.text = text
+        textSize = 13f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.parseColor("#CFFAFE"))
+        background = GradientDrawable().apply {
+            setColor(Color.parseColor("#164E63"))
+            cornerRadius = dp(ctx, 999).toFloat()
+        }
+        setPadding(dp(ctx, 14), dp(ctx, 7), dp(ctx, 14), dp(ctx, 7))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { rightMargin = dp(ctx, 8) }
     }
 
     fun spacer(ctx: Context, heightDp: Int): View = View(ctx).apply {

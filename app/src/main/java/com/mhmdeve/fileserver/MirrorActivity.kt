@@ -94,8 +94,22 @@ class MirrorActivity : AppCompatActivity() {
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Ui.BG)
-            setPadding(0, Ui.dp(this@MirrorActivity, 6), 0, Ui.dp(this@MirrorActivity, 10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Ui.CARD)
+                cornerRadius = Ui.dp(this@MirrorActivity, 999).toFloat()
+            }
+            setPadding(
+                Ui.dp(this@MirrorActivity, 10), Ui.dp(this@MirrorActivity, 8),
+                Ui.dp(this@MirrorActivity, 10), Ui.dp(this@MirrorActivity, 8)
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = Ui.dp(this@MirrorActivity, 8)
+                bottomMargin = Ui.dp(this@MirrorActivity, 8)
+            }
         }
         controls.addView(controlButton("Back", R.drawable.ic_arrow_back) { sendControl(JSONObject().put("action", "back")) })
         controls.addView(controlButton("Home", R.drawable.ic_home) { sendControl(JSONObject().put("action", "home")) })
