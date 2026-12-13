@@ -1,8 +1,9 @@
-# 📡 WiFi File Share
+# 🪞 ShareCast
 
-An Android app to **share files over Wi-Fi** and **stream videos** between phones —
-no internet, no cables, no accounts. One app does both jobs: any phone can
-**create a server** or **join a server**.
+An Android app to **share files over Wi-Fi**, **stream videos**, and
+**mirror & control another phone's screen** — no internet, no cables, no
+accounts. One app does both jobs: any phone can **create a server** or
+**join a server**.
 
 ## Features
 
@@ -19,7 +20,7 @@ no internet, no cables, no accounts. One app does both jobs: any phone can
 - **Nearby servers are discovered automatically** (🔒 marks password-protected ones)
 - Or type the address manually (`192.168.1.5:8080`)
 - Browse folders, filter the current folder, see file sizes
-- **Download any file** (videos included) into `Downloads/WiFiFileShare`
+- **Download any file** (videos included) into `Downloads/ShareCast`
 
 ### Video player (streams, no need to download first)
 - Play / pause, seek bar you can **slide**, ⏪ / ⏩ 10-second buttons
@@ -34,7 +35,7 @@ Streaming uses HTTP Range requests, so seeking in a large video is instant.
 ### Screen mirroring & remote control 🪞
 - Host: **Create Server → Start screen sharing** (Android asks for consent
   every time), optionally turn on **Allow remote control** and enable the
-  **WiFi File Share control** accessibility permission
+  **ShareCast control** accessibility permission
 - Client: tap **🪞** while browsing — see the host's screen live, tap /
   long-press / swipe to control it, plus Back / Home / Recents buttons
 - Also works in the browser UI (Mirror screen button, click to tap)

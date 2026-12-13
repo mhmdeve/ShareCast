@@ -1,20 +1,30 @@
 package com.mhmdeve.fileserver
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 
-/** Small programmatic-UI helpers so screens stay in Kotlin, no layout XML. */
+/**
+ * Material 3 design system, programmatic (no layout XML): MaterialButton,
+ * MaterialCardView, outlined TextInputLayout fields and MaterialSwitch,
+ * on a dark slate + sky palette.
+ */
 object Ui {
     val BG = Color.parseColor("#0F172A")
     val CARD = Color.parseColor("#1E293B")
@@ -25,6 +35,7 @@ object Ui {
     val ACCENT_DARK = Color.parseColor("#0284C7")
     val GREEN = Color.parseColor("#22C55E")
     val RED = Color.parseColor("#EF4444")
+    val OUTLINE = Color.parseColor("#334155")
 
     fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
 
@@ -42,6 +53,7 @@ object Ui {
         }
         val scroll = ScrollView(ctx).apply {
             setBackgroundColor(BG)
+            isFillViewport = true
             addView(
                 root,
                 ViewGroup.LayoutParams(
@@ -58,12 +70,14 @@ object Ui {
         textSize = size
         setTextColor(TEXT)
         typeface = Typeface.DEFAULT_BOLD
+        letterSpacing = -0.01f
     }
 
     fun subtitle(ctx: Context, text: String): TextView = TextView(ctx).apply {
         this.text = text
         textSize = 15f
         setTextColor(MUTED)
+        setLineSpacing(0f, 1.25f)
         setPadding(0, dp(ctx, 6), 0, dp(ctx, 18))
     }
 
@@ -72,42 +86,112 @@ object Ui {
         textSize = 13f
         setTextColor(MUTED)
         typeface = Typeface.DEFAULT_BOLD
+        letterSpacing = 0.04f
         setPadding(0, dp(ctx, 16), 0, dp(ctx, 6))
     }
 
-    fun card(ctx: Context): LinearLayout = LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL
-        background = rounded(CARD, 16, ctx)
-        setPadding(dp(ctx, 18), dp(ctx, 18), dp(ctx, 18), dp(ctx, 18))
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(ctx, 14) }
+    /** Material card whose children stack vertically like a LinearLayout. */
+    class CardLayout(ctx: Context) : MaterialCardView(ctx) {
+        private val inner = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 18), dp(ctx, 18), dp(ctx, 18), dp(ctx, 18))
+        }
+
+        init {
+            radius = dp(ctx, 20).toFloat()
+            cardElevation = 0f
+            strokeWidth = dp(ctx, 1)
+            strokeColor = OUTLINE
+            setCardBackgroundColor(CARD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(ctx, 14) }
+            super.addView(
+                inner,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+
+        override fun addView(child: View?) {
+            inner.addView(child)
+        }
+
+        override fun addView(child: View?, params: ViewGroup.LayoutParams?) {
+            inner.addView(child, params)
+        }
     }
 
-    fun button(ctx: Context, text: String, color: Int = ACCENT_DARK): Button = Button(ctx).apply {
-        this.text = text
-        textSize = 16f
-        setTextColor(Color.WHITE)
-        typeface = Typeface.DEFAULT_BOLD
-        background = rounded(color, 12, ctx)
-        isAllCaps = false
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(ctx, 54)
-        ).apply { topMargin = dp(ctx, 14) }
+    fun card(ctx: Context): CardLayout = CardLayout(ctx)
+
+    fun button(ctx: Context, text: String, color: Int = ACCENT_DARK): MaterialButton =
+        MaterialButton(ctx).apply {
+            this.text = text
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false
+            cornerRadius = dp(ctx, 14)
+            insetTop = 0
+            insetBottom = 0
+            backgroundTintList = ColorStateList.valueOf(color)
+            setTextColor(Color.WHITE)
+            rippleColor = ColorStateList.valueOf(Color.parseColor("#33FFFFFF"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(ctx, 54)
+            ).apply { topMargin = dp(ctx, 14) }
+        }
+
+    /** Tonal/outlined secondary button. */
+    fun smallButton(ctx: Context, text: String, color: Int = CARD2): MaterialButton =
+        MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+            .apply {
+                this.text = text
+                textSize = 14f
+                isAllCaps = false
+                cornerRadius = dp(ctx, 12)
+                insetTop = 0
+                insetBottom = 0
+                backgroundTintList = ColorStateList.valueOf(color)
+                strokeColor = ColorStateList.valueOf(OUTLINE)
+                strokeWidth = dp(ctx, 1)
+                setTextColor(TEXT)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(ctx, 44)
+                ).apply { rightMargin = dp(ctx, 8); topMargin = dp(ctx, 10) }
+            }
+
+    fun switch(ctx: Context): MaterialSwitch = MaterialSwitch(ctx).apply {
+        thumbTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Color.WHITE, MUTED)
+        )
+        trackTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(ACCENT_DARK, CARD2)
+        )
     }
 
-    fun smallButton(ctx: Context, text: String, color: Int = CARD2): Button = Button(ctx).apply {
-        this.text = text
-        textSize = 14f
-        setTextColor(TEXT)
-        background = rounded(color, 10, ctx)
-        isAllCaps = false
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            dp(ctx, 44)
-        ).apply { rightMargin = dp(ctx, 8); topMargin = dp(ctx, 10) }
+    /** Outlined Material text field with the same small API the screens use. */
+    class InputField(ctx: Context) : TextInputLayout(ctx) {
+        val edit: TextInputEditText = TextInputEditText(ctx)
+
+        val text: Editable get() = edit.text ?: android.text.SpannableStringBuilder()
+
+        fun setText(value: CharSequence?) {
+            edit.setText(value)
+        }
+
+        fun addTextChangedListener(watcher: TextWatcher) {
+            edit.addTextChangedListener(watcher)
+        }
+
+        override fun requestFocus(direction: Int, previouslyFocusedRect: android.graphics.Rect?): Boolean =
+            edit.requestFocus(direction, previouslyFocusedRect)
     }
 
     fun input(
@@ -115,22 +199,41 @@ object Ui {
         hint: String,
         password: Boolean = false,
         number: Boolean = false
-    ): EditText = EditText(ctx).apply {
+    ): InputField = InputField(ctx).apply {
+        boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+        setBoxCornerRadii(
+            dp(ctx, 14).toFloat(), dp(ctx, 14).toFloat(),
+            dp(ctx, 14).toFloat(), dp(ctx, 14).toFloat()
+        )
+        boxStrokeColor = OUTLINE
+        hintTextColor = ColorStateList.valueOf(MUTED)
+        defaultHintTextColor = ColorStateList.valueOf(MUTED)
         this.hint = hint
-        textSize = 16f
-        setTextColor(TEXT)
-        setHintTextColor(MUTED)
-        background = rounded(CARD2, 12, ctx)
-        setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
-        inputType = when {
-            password -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            number -> InputType.TYPE_CLASS_NUMBER
-            else -> InputType.TYPE_CLASS_TEXT
+        if (password) {
+            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+            setEndIconTintList(ColorStateList.valueOf(MUTED))
         }
+        edit.apply {
+            textSize = 16f
+            setTextColor(TEXT)
+            setHintTextColor(MUTED)
+            inputType = when {
+                password -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                number -> InputType.TYPE_CLASS_NUMBER
+                else -> InputType.TYPE_CLASS_TEXT
+            }
+        }
+        addView(
+            edit,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        ).apply { topMargin = dp(ctx, 4) }
     }
 
     fun status(ctx: Context, text: String = ""): TextView = TextView(ctx).apply {
@@ -138,6 +241,7 @@ object Ui {
         textSize = 15f
         setTextColor(MUTED)
         gravity = Gravity.START
+        setLineSpacing(0f, 1.3f)
         setPadding(0, dp(ctx, 12), 0, 0)
     }
 

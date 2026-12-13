@@ -116,16 +116,14 @@ class MirrorActivity : AppCompatActivity() {
         startStream()
     }
 
-    private fun controlButton(text: String, onClick: () -> Unit): TextView =
-        TextView(this).apply {
-            this.text = text
+    private fun controlButton(
+        text: String,
+        onClick: () -> Unit
+    ): com.google.android.material.button.MaterialButton =
+        Ui.smallButton(this, text).apply {
             textSize = 16f
-            setTextColor(Ui.TEXT)
-            background = Ui.rounded(Ui.CARD2, 10, this@MirrorActivity)
-            setPadding(Ui.dp(this@MirrorActivity, 18), Ui.dp(this@MirrorActivity, 10),
-                Ui.dp(this@MirrorActivity, 18), Ui.dp(this@MirrorActivity, 10))
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this@MirrorActivity, 48)
             ).apply { rightMargin = Ui.dp(this@MirrorActivity, 10) }
             setOnClickListener { onClick() }
         }

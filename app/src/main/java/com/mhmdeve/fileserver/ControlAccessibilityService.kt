@@ -8,7 +8,7 @@ import android.view.accessibility.AccessibilityEvent
 /**
  * Remote-control input for screen mirroring, through Android's official
  * Accessibility API. This only works after the host manually enables
- * "WiFi File Share control" in Settings > Accessibility, and the HTTP layer
+ * "ShareCast control" in Settings > Accessibility, and the HTTP layer
  * additionally requires the host's "Allow remote control" switch (and the
  * server password, when set) before any gesture is dispatched.
  */

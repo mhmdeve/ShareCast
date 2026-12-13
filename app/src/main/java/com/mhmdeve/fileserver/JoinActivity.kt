@@ -11,7 +11,6 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -30,8 +29,8 @@ data class DiscoveredServer(
 
 class JoinActivity : AppCompatActivity() {
 
-    private lateinit var addressInput: EditText
-    private lateinit var passwordInput: EditText
+    private lateinit var addressInput: Ui.InputField
+    private lateinit var passwordInput: Ui.InputField
     private lateinit var statusLabel: TextView
     private lateinit var discoveredList: ListView
     private lateinit var discoveredAdapter: ArrayAdapter<String>

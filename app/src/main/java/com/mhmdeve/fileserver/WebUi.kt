@@ -8,7 +8,7 @@ object WebUi {
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>$safeName — WiFi File Share</title>
+<title>$safeName — ShareCast</title>
 <style>
 body{font-family:system-ui,sans-serif;background:#0f172a;color:#f1f5f9;margin:0;padding:20px}
 h1{font-size:22px} a{color:#38bdf8;text-decoration:none}

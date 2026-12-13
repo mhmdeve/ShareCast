@@ -17,10 +17,10 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Switch
+import android.content.res.ColorStateList
+import com.google.android.material.materialswitch.MaterialSwitch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,17 +33,17 @@ import com.google.zxing.qrcode.QRCodeWriter
 class ServerActivity : AppCompatActivity() {
 
     private lateinit var folderLabel: TextView
-    private lateinit var nameInput: EditText
-    private lateinit var passwordSwitch: Switch
-    private lateinit var passwordInput: EditText
-    private lateinit var portInput: EditText
-    private lateinit var toggleButton: android.widget.Button
+    private lateinit var nameInput: Ui.InputField
+    private lateinit var passwordSwitch: MaterialSwitch
+    private lateinit var passwordInput: Ui.InputField
+    private lateinit var portInput: Ui.InputField
+    private lateinit var toggleButton: com.google.android.material.button.MaterialButton
     private lateinit var statusLabel: TextView
     private lateinit var qrImage: ImageView
     private lateinit var addressRow: LinearLayout
-    private lateinit var screenShareButton: android.widget.Button
+    private lateinit var screenShareButton: com.google.android.material.button.MaterialButton
     private lateinit var screenStatusLabel: TextView
-    private lateinit var allowControlSwitch: Switch
+    private lateinit var allowControlSwitch: MaterialSwitch
 
     private var folderUri: Uri? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -117,7 +117,7 @@ class ServerActivity : AppCompatActivity() {
             setTextColor(Ui.TEXT)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
-        passwordSwitch = Switch(this).apply {
+        passwordSwitch = Ui.switch(this).apply {
             isChecked = prefs.getBoolean("passwordEnabled", false)
         }
         pwRow.addView(passwordSwitch)
@@ -199,7 +199,7 @@ class ServerActivity : AppCompatActivity() {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
             )
         })
-        allowControlSwitch = Switch(this).apply {
+        allowControlSwitch = Ui.switch(this).apply {
             isChecked = Util.prefs(this@ServerActivity).getBoolean("allowControl", false)
             setOnCheckedChangeListener { _, checked ->
                 Util.prefs(this@ServerActivity).edit()
@@ -214,7 +214,7 @@ class ServerActivity : AppCompatActivity() {
             setOnClickListener {
                 Toast.makeText(
                     this@ServerActivity,
-                    "Enable \"WiFi File Share control\" in the list",
+                    "Enable \"ShareCast control\" in the list",
                     Toast.LENGTH_LONG
                 ).show()
                 try {
@@ -277,8 +277,8 @@ class ServerActivity : AppCompatActivity() {
         } else {
             "🪞  Start screen sharing"
         }
-        screenShareButton.background = Ui.rounded(
-            if (sharing) Ui.RED else Ui.ACCENT_DARK, 12, this
+        screenShareButton.backgroundTintList = ColorStateList.valueOf(
+            if (sharing) Ui.RED else Ui.ACCENT_DARK
         )
         val controlOn = allowControlSwitch.isChecked
         val permissionOn = ControlAccessibilityService.isEnabled
@@ -373,7 +373,7 @@ class ServerActivity : AppCompatActivity() {
         val state = ServerService.State
         if (state.isRunning) {
             toggleButton.text = "⏹  Stop Server"
-            toggleButton.background = Ui.rounded(Ui.RED, 12, this)
+            toggleButton.backgroundTintList = ColorStateList.valueOf(Ui.RED)
             val ips = Util.localIpAddresses()
             val lines = StringBuilder()
             lines.append("● Server is running")
@@ -397,7 +397,7 @@ class ServerActivity : AppCompatActivity() {
             }
         } else {
             toggleButton.text = "▶  Start Server"
-            toggleButton.background = Ui.rounded(Ui.GREEN, 12, this)
+            toggleButton.backgroundTintList = ColorStateList.valueOf(Ui.GREEN)
             qrImage.visibility = View.GONE
             addressRow.visibility = View.GONE
             val error = state.error
@@ -417,7 +417,7 @@ class ServerActivity : AppCompatActivity() {
         val address = currentAddress() ?: return
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "Join my WiFi File Share server: $address")
+            putExtra(Intent.EXTRA_TEXT, "Join my ShareCast server: $address")
         }
         startActivity(Intent.createChooser(intent, "Share server address"))
     }

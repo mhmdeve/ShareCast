@@ -15,12 +15,19 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val (scroll, root) = Ui.screen(this)
 
-        root.addView(Ui.title(this, "📡 WiFi File Share", 30f))
+        root.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+            background = Ui.rounded(Ui.ACCENT_DARK, 24, this@MainActivity)
+            layoutParams = LinearLayout.LayoutParams(
+                Ui.dp(this@MainActivity, 84), Ui.dp(this@MainActivity, 84)
+            ).apply { bottomMargin = Ui.dp(this@MainActivity, 16) }
+        })
+        root.addView(Ui.title(this, "ShareCast", 34f))
         root.addView(
             Ui.subtitle(
                 this,
-                "Share files and stream videos between phones on the same Wi-Fi. " +
-                    "No internet, no cables."
+                "Share files, stream videos and mirror & control screens " +
+                    "between phones on the same Wi-Fi. No internet, no cables."
             )
         )
 
@@ -35,24 +42,25 @@ class MainActivity : AppCompatActivity() {
         root.addView(modeCard(
             emoji = "🗄️",
             heading = "Create Server",
-            body = "Share a folder from this phone. Others can browse, " +
-                "stream videos and download files. Optional password.",
+            body = "Share a folder and your screen from this phone. Others can browse, " +
+                "stream videos, download files and — with your permission — " +
+                "mirror and control your screen.",
             buttonText = "Start sharing"
         ) { startActivity(Intent(this, ServerActivity::class.java)) })
 
         root.addView(modeCard(
             emoji = "📥",
             heading = "Join Server",
-            body = "Connect to another phone sharing on this Wi-Fi. " +
-                "Play videos inside the app or download any file.",
+            body = "Connect to another phone sharing on this Wi-Fi. Play videos, " +
+                "download files, or mirror and control their screen.",
             buttonText = "Find a server"
         ) { startActivity(Intent(this, JoinActivity::class.java)) })
 
         root.addView(Ui.spacer(this, 10))
         root.addView(TextView(this).apply {
             text = "Both phones must be on the same Wi-Fi network " +
-                "(or one phone's hotspot). Videos stream instantly — " +
-                "seek, double-tap and swipe controls included."
+                "(or one phone's hotspot). Screen control is off until " +
+                "the host allows it."
             textSize = 14f
             setTextColor(Ui.MUTED)
             gravity = Gravity.CENTER
@@ -80,7 +88,7 @@ class MainActivity : AppCompatActivity() {
         body: String,
         buttonText: String,
         onClick: () -> Unit
-    ): LinearLayout {
+    ): Ui.CardLayout {
         val card = Ui.card(this)
         card.addView(Ui.title(this, "$emoji  $heading", 21f))
         card.addView(TextView(this).apply {

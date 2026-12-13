@@ -8,7 +8,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -217,7 +216,13 @@ class BrowseActivity : AppCompatActivity() {
             val row = LinearLayout(this@BrowseActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = Ui.rounded(Ui.CARD, 14, this@BrowseActivity)
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(
+                        android.graphics.Color.parseColor("#2238BDF8")
+                    ),
+                    Ui.rounded(Ui.CARD, 16, this@BrowseActivity),
+                    Ui.rounded(Ui.CARD, 16, this@BrowseActivity)
+                )
                 setPadding(
                     Ui.dp(this@BrowseActivity, 14), Ui.dp(this@BrowseActivity, 12),
                     Ui.dp(this@BrowseActivity, 8), Ui.dp(this@BrowseActivity, 12)

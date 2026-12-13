@@ -251,7 +251,7 @@ class HttpFileServer(
             sendText(
                 output, 409, "Conflict",
                 "Control permission is not enabled on the host phone " +
-                    "(Settings > Accessibility > WiFi File Share control)"
+                    "(Settings > Accessibility > ShareCast control)"
             )
             return
         }

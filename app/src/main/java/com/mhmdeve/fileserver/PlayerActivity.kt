@@ -92,7 +92,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun initPlayer() {
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("WiFiFileShare/1.0")
+            .setUserAgent("ShareCast/2.0")
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)

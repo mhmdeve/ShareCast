@@ -29,7 +29,7 @@ data class ServerInfo(
 class ApiException(val code: Int, message: String) : Exception(message)
 
 /**
- * Client side of the WiFi File Share protocol.
+ * Client side of the ShareCast protocol.
  *
  *   GET /api/info                  -> {"name": "...", "passwordRequired": bool}
  *   GET /api/list?path=<rel path>  -> {"entries": [ {name,path,isDir,size,mime}, ... ]}
@@ -142,16 +142,16 @@ object ApiClient {
         }
     }
 
-    /** Downloads a file (video or anything else) into Downloads/WiFiFileShare via DownloadManager. */
+    /** Downloads a file (video or anything else) into Downloads/ShareCast via DownloadManager. */
     fun download(ctx: Context, base: String, password: String, file: RemoteFile) {
         try {
             val request = DownloadManager.Request(Uri.parse(fileUrl(base, file.path, download = true)))
                 .setTitle(file.name)
-                .setDescription("WiFi File Share")
+                .setDescription("ShareCast")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalPublicDir(
                     Environment.DIRECTORY_DOWNLOADS,
-                    "WiFiFileShare/${file.name}"
+                    "ShareCast/${file.name}"
                 )
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(true)
