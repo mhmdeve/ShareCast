@@ -59,6 +59,15 @@
             android:textSize="15sp" />
 
         <ImageView
+            android:id="@+id/btnExternalPlayer"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="10dp"
+            android:contentDescription="Open in another player"
+            android:src="@drawable/ic_open_in_new"
+            app:tint="#FFFFFF" />
+
+        <ImageView
             android:id="@+id/btnDownload"
             android:layout_width="44dp"
             android:layout_height="44dp"

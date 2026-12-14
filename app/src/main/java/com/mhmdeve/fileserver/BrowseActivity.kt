@@ -204,14 +204,21 @@ class BrowseActivity : AppCompatActivity() {
 
     private fun showFileOptions(file: RemoteFile) {
         val options = mutableListOf<String>()
-        if (Util.isVideo(file.name) || Util.isAudio(file.name)) options.add("Play")
+        if (Util.isVideo(file.name) || Util.isAudio(file.name)) {
+            options.add("Play")
+            options.add("Open in another player")
+        }
         options.add("Download (${Util.formatSize(file.size)})")
         AlertDialog.Builder(this)
             .setTitle(file.name)
             .setItems(options.toTypedArray()) { _, which ->
-                val choice = options[which]
-                if (choice == "Play") play(file)
-                else ApiClient.download(this, base, password, file)
+                when (options[which]) {
+                    "Play" -> play(file)
+                    "Open in another player" -> ExternalPlayer.open(
+                        this, ApiClient.fileUrl(base, file.path), password, file.name
+                    )
+                    else -> ApiClient.download(this, base, password, file)
+                }
             }
             .show()
     }

@@ -92,6 +92,11 @@ class PlayerActivity : AppCompatActivity() {
             )
         }
         speedButton.setOnClickListener { showSpeedDialog() }
+        findViewById<android.view.View>(R.id.btnExternalPlayer).setOnClickListener {
+            savePosition()
+            player?.pause()
+            ExternalPlayer.open(this, url, password, title)
+        }
 
         setupGestures(findViewById(R.id.gestureLayer))
         initPlayer()
@@ -126,11 +131,19 @@ class PlayerActivity : AppCompatActivity() {
                 if (state == Player.STATE_ENDED) clearSavedPosition()
             }
             override fun onPlayerError(error: PlaybackException) {
-                Toast.makeText(
-                    this@PlayerActivity,
-                    "Playback error: ${error.message ?: error.errorCodeName}",
-                    Toast.LENGTH_LONG
-                ).show()
+                AlertDialog.Builder(this@PlayerActivity)
+                    .setTitle("Playback error")
+                    .setMessage(
+                        (error.message ?: error.errorCodeName) +
+                            "\n\nThis format may not be supported by the built-in player."
+                    )
+                    .setPositiveButton("Open in another player") { _, _ ->
+                        ExternalPlayer.open(
+                            this@PlayerActivity, url, password, title
+                        )
+                    }
+                    .setNegativeButton("Close", null)
+                    .show()
             }
         })
 
